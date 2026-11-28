@@ -61,14 +61,19 @@ func (c *githubHTTPClient) fetchPRPage(ctx context.Context, token string, variab
 		return nil, nil, failure
 	}
 	body, readErr := io.ReadAll(resp.Body)
-	if ctx.Err() != nil {
-		return nil, nil, ctx.Err()
-	}
-	if failure != nil {
-		return nil, nil, httpFailure(resp.StatusCode, resp.Header, body)
+	if err := ctx.Err(); err != nil {
+		if resp.StatusCode == http.StatusOK && errors.Is(err, context.DeadlineExceeded) {
+			if wait, known := rateLimitWait(resp.Header, time.Now()); known {
+				return nil, nil, &requestError{code: "timeout", retryable: true, wait: wait}
+			}
+		}
+		return nil, nil, err
 	}
 	if readErr != nil {
 		return nil, nil, &requestError{code: "decode_error"}
+	}
+	if failure != nil {
+		return nil, nil, httpFailure(resp.StatusCode, resp.Header, body)
 	}
 	return body, resp.Header, nil
 }

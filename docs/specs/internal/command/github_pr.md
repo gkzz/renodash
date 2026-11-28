@@ -31,18 +31,19 @@ Classify errors from the HTTP status and headers as soon as they provide enough 
 Read the body of a 403 without rate-limit headers to check for structured rate-limit evidence.
 An expired PR attempt keeps a rate limit established by the status or headers.
 Parent cancellation or the command deadline still stops collection and discards the result.
+If an HTTP 200 response body times out, keep the timeout category and honor any valid rate-limit wait before retrying.
 
 | Response | Category |
 | --- | --- |
 | HTTP 401 | `authentication` |
-| HTTP 403 without rate-limit evidence | `permission_denied` |
+| HTTP 403 with a readable body and no rate-limit evidence | `permission_denied` |
 | HTTP 404 | `not_found_or_inaccessible` |
 | HTTP 429, or HTTP 403 with rate-limit headers or a structured rate-limit error | `rate_limit` |
 | HTTP 5xx | `http_5xx` |
 | Other unsuccessful HTTP status | `http_error` |
 | GraphQL `RATE_LIMITED` or a secondary rate-limit error message, including HTTP 200 | `rate_limit` |
 | Other GraphQL errors | `graphql_error` |
-| Invalid or unreadable JSON in a successful response | `decode_error` |
+| Invalid JSON in a successful response, or an unreadable body needed for classification | `decode_error` |
 | Missing or null commits, missing or multiple commit nodes, or an empty commit OID | `invalid_metadata` |
 | Missing or null check nodes, or a missing or unsupported check node type | `invalid_metadata` |
 | Head SHA mismatch or change between pages | `head_changed` |

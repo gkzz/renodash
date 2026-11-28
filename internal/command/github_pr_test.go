@@ -14,6 +14,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/iotest"
+	"testing/synctest"
 	"time"
 
 	dashpkg "github.com/gkzz/renodash/internal/dashboard"
@@ -428,6 +430,51 @@ func TestHTTPPRRateLimitDoesNotWaitForBody(t *testing.T) {
 				t.Fatalf("data=%s err=%v retry=%v wait=%v body=%+v", data, err, retry, wait, body)
 			}
 		})
+	}
+}
+
+func TestHTTPPRBodyTimeoutHonorsRetryAfter(t *testing.T) {
+	t.Setenv("GH_TOKEN", "fixture-token")
+	synctest.Test(t, func(t *testing.T) {
+		client := newGitHubHTTPClient()
+		calls := 0
+		client.http.Transport = issueRoundTripper(func(req *http.Request) (*http.Response, error) {
+			calls++
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Retry-After": {"120"}},
+				Body:       &stalledPRBody{ctx: req.Context()},
+			}, nil
+		})
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+		defer cancel()
+		var waits []time.Duration
+		policy := retryPolicy{
+			delay: func(int) time.Duration { return time.Second },
+			wait: func(_ context.Context, delay time.Duration) error {
+				waits = append(waits, delay)
+				return nil
+			},
+		}
+		_, attempts, err := retryPR(ctx, client, "Owner/Repo", 4, policy)
+		code, retryable, _ := requestFailure(err)
+		if attempts != 3 || calls != 3 || code != "timeout" || !retryable ||
+			!reflect.DeepEqual(waits, []time.Duration{2 * time.Minute, 2 * time.Minute}) {
+			t.Fatalf("attempts=%d calls=%d err=%v waits=%v", attempts, calls, err, waits)
+		}
+	})
+}
+
+func TestHTTPPRRejectsTruncatedForbiddenBody(t *testing.T) {
+	t.Setenv("GH_TOKEN", "fixture-token")
+	client := newGitHubHTTPClient()
+	client.http.Transport = issueRoundTripper(func(*http.Request) (*http.Response, error) {
+		body := io.MultiReader(strings.NewReader(`{"message":"You have exceeded a secondary`), iotest.ErrReader(io.ErrUnexpectedEOF))
+		return &http.Response{StatusCode: http.StatusForbidden, Body: io.NopCloser(body)}, nil
+	})
+	_, err := client.FetchPR(context.Background(), "Owner/Repo", 4)
+	if code, retryable, _ := requestFailure(err); code != "decode_error" || retryable {
+		t.Fatalf("got %v, want non-retryable decode_error", err)
 	}
 }
 
