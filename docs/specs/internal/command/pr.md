@@ -147,7 +147,7 @@ The command does not decide merge eligibility or update priority.
 ## Implementation and test evidence
 
 Implementation: `linkedPRNumber`, `decodePullRequest`, and `fetchPR` in [pr.go](../../../../internal/command/pr.go).
-Production transport: `ghClient.FetchPR` in [github_pr.go](../../../../internal/command/github_pr.go).
+Production transport: `githubHTTPClient.FetchPR` in [github_pr.go](../../../../internal/command/github_pr.go).
 
 The following tests are in [pr_test.go](../../../../internal/command/pr_test.go):
 
