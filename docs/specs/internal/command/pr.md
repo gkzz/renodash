@@ -133,12 +133,13 @@ These values alone do not prove that a PR is ready to merge.
 It differs from the PR update time (`updated_at`) and Dashboard fetch time (`source.fetched_at`).
 PR and check data may change during fetching. The timestamp does not prove that every check applies to `head_sha`.
 
-The `checks` array preserves the selected GraphQL check objects retrieved through GitHub CLI.
+The `checks` array contains the check runs and commit status contexts that `githubHTTPClient.FetchPR` retrieves through the GitHub GraphQL API.
+The client follows pagination for the PR's head commit and normalizes the check objects to the `gh pr view --json` format.
 Check runs include fields such as `name`, `status`, and `conclusion`.
 Commit status contexts include `context` and `state`.
 See the [PR transport specification](github_pr.md) for query fields and pagination.
 An empty array means no checks were returned; it does not imply CI success or permission to merge.
-The result reflects the data returned by GitHub CLI, including any upstream limits.
+The result reflects the data GitHub GraphQL returns for the requested PR, subject to upstream limits.
 
 See [Dashboard fetching](get.md#output-and-failures) for failure behavior and
 [request budgets](github_client.md#deadlines-and-cancellation) for timeouts.
