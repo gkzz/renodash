@@ -433,6 +433,32 @@ func TestHTTPPRRateLimitDoesNotWaitForBody(t *testing.T) {
 	}
 }
 
+func TestHTTPPRDeadlinePrecedesHTTPFailure(t *testing.T) {
+	t.Setenv("GH_TOKEN", "fixture-token")
+	for _, status := range []int{http.StatusTooManyRequests, http.StatusServiceUnavailable} {
+		t.Run(strconv.Itoa(status), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+				defer cancel()
+				client := newGitHubHTTPClient()
+				body := &stalledPRBody{ctx: ctx}
+				client.http.Transport = issueRoundTripper(func(req *http.Request) (*http.Response, error) {
+					<-req.Context().Done()
+					return &http.Response{
+						StatusCode: status,
+						Header:     http.Header{"Retry-After": {"5"}},
+						Body:       body,
+					}, nil
+				})
+				data, err := client.FetchPR(ctx, "owner/repo", 4)
+				if data != nil || !errors.Is(err, context.DeadlineExceeded) || body.read || !body.closed {
+					t.Fatalf("data=%s err=%v read=%t closed=%t", data, err, body.read, body.closed)
+				}
+			})
+		})
+	}
+}
+
 func TestHTTPPRBodyTimeoutHonorsRetryAfter(t *testing.T) {
 	t.Setenv("GH_TOKEN", "fixture-token")
 	synctest.Test(t, func(t *testing.T) {

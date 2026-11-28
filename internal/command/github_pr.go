@@ -52,10 +52,10 @@ func (c *githubHTTPClient) fetchPRPage(ctx context.Context, token string, variab
 		return nil, nil, errors.New("GitHub PR request failed")
 	}
 	defer resp.Body.Close()
-	// Only a 403 without rate-limit headers needs its body to classify the failure.
-	if err := ctx.Err(); errors.Is(err, context.Canceled) {
+	if err := ctx.Err(); err != nil {
 		return nil, nil, err
 	}
+	// Only a 403 without rate-limit headers needs its body to classify the failure.
 	failure := httpFailure(resp.StatusCode, resp.Header, nil)
 	if failure != nil && failure.code != "permission_denied" {
 		return nil, nil, failure
