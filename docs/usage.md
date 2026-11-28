@@ -49,10 +49,11 @@ To install without Go, download the archive for your OS and CPU from [GitHub Rel
 `get` needs credentials with read access to the issue and any linked PRs you request.
 For interactive local use, you can sign in through your browser with GitHub CLI (`gh`).
 This flow saves your login and requires no personal access token (PAT) setup.
+To use a saved login, unset `GH_TOKEN` and `GITHUB_TOKEN` in your shell before signing in.
 
 ```sh
 gh auth login --hostname github.com --web
-gh auth status
+gh auth status --hostname github.com
 renodash get OWNER/REPO#ISSUE_NUMBER
 ```
 
