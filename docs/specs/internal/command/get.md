@@ -86,7 +86,7 @@ A failed write can still leave incomplete JSON at the destination.
 
 ### GitHub request errors
 
-See [GitHub client](github_client.md) for command execution, error normalization, and diagnostic handling.
+See [GitHub client](github_client.md) for HTTP requests, error classification, and diagnostic handling.
 
 ### Issue source and timestamps
 
