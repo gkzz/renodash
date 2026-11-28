@@ -465,6 +465,70 @@ func TestHTTPPRBodyTimeoutHonorsRetryAfter(t *testing.T) {
 	})
 }
 
+func TestHTTPPRPartialAfterBodyTimeout(t *testing.T) {
+	t.Setenv("GH_TOKEN", "fixture-token")
+	for _, tc := range []struct {
+		name     string
+		header   func() http.Header
+		attempts int
+		wantSkip bool
+	}{
+		{"retry wait exceeds budget", func() http.Header {
+			return http.Header{"Retry-After": {"600"}}
+		}, 1, true},
+		{"rate limit reset exceeds budget", func() http.Header {
+			return http.Header{
+				"X-Ratelimit-Remaining": {"0"},
+				"X-Ratelimit-Reset":     {strconv.FormatInt(time.Now().Add(10*time.Minute).Unix(), 10)},
+			}
+		}, 1, true},
+		{"retry limit reached", func() http.Header {
+			return http.Header{"Retry-After": {"40"}}
+		}, 3, true},
+		{"ordinary timeout", func() http.Header { return nil }, 3, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				client := newGitHubHTTPClient()
+				var calls []int
+				client.http.Transport = issueRoundTripper(func(req *http.Request) (*http.Response, error) {
+					var request graphQLRequest
+					if err := json.NewDecoder(req.Body).Decode(&request); err != nil {
+						t.Fatal(err)
+					}
+					number := request.Variables.Number
+					calls = append(calls, number)
+					if number == 5 {
+						return &http.Response{StatusCode: http.StatusNotFound, Body: http.NoBody}, nil
+					}
+					return &http.Response{StatusCode: http.StatusOK, Header: tc.header(), Body: &stalledPRBody{ctx: req.Context()}}, nil
+				})
+				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+				defer cancel()
+				_, got, err := collectPullRequests(ctx, client, "Owner/Repo",
+					[]dashpkg.Item{{PRLink: "pull/4"}, {PRLink: "pull/5"}}, true, defaultRetryPolicy())
+				wantSecond := retrievalError{Resource: "pull_request", Repository: "Owner/Repo", Number: 5, Code: "not_found_or_inaccessible", Attempts: 1}
+				wantCalls := make([]int, tc.attempts)
+				for i := range wantCalls {
+					wantCalls[i] = 4
+				}
+				if tc.wantSkip {
+					wantSecond.Code, wantSecond.Attempts, wantSecond.Retryable = "rate_limit", 0, true
+				} else {
+					wantCalls = append(wantCalls, 5)
+				}
+				wantErrors := []retrievalError{
+					{Resource: "pull_request", Repository: "Owner/Repo", Number: 4, Code: "timeout", Attempts: tc.attempts, Retryable: true},
+					wantSecond,
+				}
+				if err != nil || got.Status != "partial" || !reflect.DeepEqual(got.Errors, wantErrors) || !reflect.DeepEqual(calls, wantCalls) {
+					t.Fatalf("retrieval=%+v calls=%v err=%v", got, calls, err)
+				}
+			})
+		})
+	}
+}
+
 func TestHTTPPRRejectsTruncatedForbiddenBody(t *testing.T) {
 	t.Setenv("GH_TOKEN", "fixture-token")
 	client := newGitHubHTTPClient()

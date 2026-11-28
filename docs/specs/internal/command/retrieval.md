@@ -32,6 +32,9 @@ Waits use exponential backoff with jitter: the delay grows and includes a random
 If a PR still reports a rate limit after retries, stop fetching further PRs.
 With `--allow-partial`, keep successes and report remaining unique valid PRs with `code: "rate_limit"` and zero attempts.
 This also applies when the wait is unknown or exceeds the remaining budget.
+If a final HTTP 200 body timeout still carries a positive server-specified wait, stop fetching further PRs in the same way.
+Report the attempted PR as `timeout` and the skipped PRs as `rate_limit`.
+An ordinary PR timeout does not stop partial collection.
 
 ### Repeated links
 

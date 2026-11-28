@@ -142,10 +142,11 @@ func collectPullRequests(ctx context.Context, client githubClient, repo string, 
 			if !partial {
 				return nil, retrieval, fmt.Errorf("fetch PR %s#%d: %w", repo, number, err)
 			}
-			code, retryable, _ := requestFailure(err)
+			code, retryable, wait := requestFailure(err)
 			failure := retrievalError{Resource: "pull_request", Repository: repo, Number: number, Code: code, Attempts: attempts, Retryable: retryable}
 			fail(failure)
-			if code == "rate_limit" {
+			if code == "rate_limit" || wait > 0 {
+				failure.Code = "rate_limit"
 				rateLimited = &failure
 			}
 			continue
