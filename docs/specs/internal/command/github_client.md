@@ -1,7 +1,15 @@
 # GitHub client
 
-Fetch Issue data through the GitHub REST API.
+Fetch Dashboard issues through the GitHub REST API and linked pull requests (PRs) through GraphQL.
 See [PR transport](github_pr.md) for GraphQL responses, check pages, and HTTP error classification.
+
+## Transport choice
+
+Use Go's `net/http` to share one HTTP client across REST and GraphQL and read HTTP status codes and rate-limit headers directly. GraphQL provides the same merge fields and combined list of check runs and commit statuses as GitHub CLI. The client normalizes those results to the existing JSON format.
+
+The prototype matched selected fields for one issue and four PRs against GitHub CLI. Its library probes found that go-gh could invoke `gh` for keyring access. The high-level GraphQL call in go-gh omitted the response headers needed for retry waits. The go-github REST client could reject a later call locally after a rate limit. Using it would also require a separate GraphQL client for PRs. See the [prototype report](https://github.com/gkzz/renodash/blob/09c314de8882c8804b120743e82574636b5a867c/docs/research/github-native-api.md) for the comparisons and timing observations.
+
+An offline CLI integration test verified issue and PR retrieval with an environment token and no `gh` on `PATH`. The test builds the CLI with `go build -overlay` to add a test transport for a local HTTPS server. A live Dashboard fetch without `gh` returned one linked PR and ten checks. The prototype's offline tests covered 101 checks across two pages. Live pagination at that size remains unverified. See [PR #128](https://github.com/gkzz/renodash/pull/128).
 
 ## Behavior
 

@@ -46,17 +46,20 @@ To install without Go, download the archive for your OS and CPU from [GitHub Rel
 
 ## Fetch a GitHub issue
 
-`get` needs credentials with read access to the issue. To use a saved login, install GitHub CLI (`gh`) and run:
+`get` needs credentials with read access to the issue and any linked PRs you request.
+For interactive local use, you can sign in through your browser with GitHub CLI (`gh`).
+This flow saves your login and requires no personal access token (PAT) setup.
+To use a saved login, unset `GH_TOKEN` and `GITHUB_TOKEN` in your shell before signing in.
 
 ```sh
-gh auth login
-gh auth status
+gh auth login --hostname github.com --web
+gh auth status --hostname github.com
 renodash get OWNER/REPO#ISSUE_NUMBER
 ```
 
+You can run `get` locally or in CI without `gh` by setting `GH_TOKEN` or `GITHUB_TOKEN`.
 `get` checks `GH_TOKEN`, then `GITHUB_TOKEN`, then the saved `gh` login.
-With an environment token, you can fetch both the Issue and linked PRs without `gh`.
-Issue and linked PR requests use the same token. If GitHub rejects it, the fetch fails.
+Issue and linked PR requests use the same token. If GitHub rejects it, `get` does not fall back to another credential.
 Both requests connect directly to `api.github.com` and ignore proxy environment variables.
 
 The `source` object records the issue URL, fetch time, and issue update time.
