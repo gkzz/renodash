@@ -25,6 +25,10 @@ func (f fakeGitHubClient) FetchPR(ctx context.Context, repo string, number int) 
 	return f.prFn(ctx, repo, number)
 }
 
+func (f fakeGitHubClient) FetchPRWithRequiredChecks(ctx context.Context, repo string, number int) ([]byte, error) {
+	return f.FetchPR(ctx, repo, number)
+}
+
 func TestSavedTokenCancelsRunningProcess(t *testing.T) {
 	t.Setenv("GH_TOKEN", "")
 	t.Setenv("GITHUB_TOKEN", "")

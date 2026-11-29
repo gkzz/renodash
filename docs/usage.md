@@ -9,12 +9,13 @@ renodash parses saved Markdown or fetches and parses a GitHub issue. See the [JS
 | Parse a saved Dashboard | `renodash parse < dashboard.md` | A local Markdown file; no network or authentication |
 | Fetch and parse an issue | `renodash get OWNER/REPO#ISSUE_NUMBER` | GitHub authentication and issue read access |
 | Include linked pull request (PR) states and checks | `renodash get --with-pr-metadata OWNER/REPO#ISSUE_NUMBER` | The `get` requirements plus read access to linked PR metadata and checks |
+| Inspect one pull request | `renodash pr OWNER/REPO#PR_NUMBER` | GitHub authentication and read access to PR metadata and checks |
 
 Replace `OWNER/REPO#ISSUE_NUMBER` with the Dashboard's repository and issue number.
-Both commands extract information. They do not change checkboxes, create PRs, or apply updates.
+These commands extract information. They do not change checkboxes, create PRs, or apply updates.
 
-The commands share a Dashboard parser. `get` fetches the issue body first; `parse` reads it from standard input.
-Both write JSON, and only `get --with-pr-metadata` fetches linked PR states and checks.
+The Dashboard commands share a parser. `get` fetches the issue body first; `parse` reads it from standard input.
+Both write JSON. Use `--with-pr-metadata` to include linked PR states and checks.
 
 ```mermaid
 flowchart LR
@@ -152,6 +153,20 @@ renodash get OWNER/REPO#ISSUE_NUMBER | jq '.items[]'
 ```
 
 Run this pipeline in Bash. `pipefail` makes a fetch or parse failure produce a nonzero pipeline exit code. Dashboards change over time and may have no candidates.
+
+## Inspect one pull request
+
+Run `pr` to get details about a PR and check results for its current head commit.
+
+```bash
+renodash pr 'OWNER/REPO#PR_NUMBER'
+```
+
+You can also pass the GitHub PR URL. Use the same credentials as for `get`.
+For each check in the results, `isRequired` shows whether GitHub requires it for that PR.
+If an Actions check fails and has a `detailsUrl`, open it for more information.
+Some required checks may still be waiting to report a result, so required-check coverage remains unknown.
+See the [PR command specification](specs/internal/command/inspect-pr.md) for the output contract.
 
 ## Run in GitHub Actions
 

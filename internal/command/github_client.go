@@ -12,11 +12,12 @@ import (
 	"sync"
 )
 
-// githubClient provides the GitHub operations used by the get command.
+// githubClient provides the GitHub operations used by the CLI.
 // Callers own request deadlines and response validation.
 type githubClient interface {
 	FetchIssue(context.Context, string, int) ([]byte, error)
 	FetchPR(context.Context, string, int) ([]byte, error)
+	FetchPRWithRequiredChecks(context.Context, string, int) ([]byte, error)
 }
 
 const githubAuthError = "GitHub authentication failed; set GH_TOKEN or GITHUB_TOKEN, or run gh auth login"

@@ -38,5 +38,8 @@ func TestHelp(t *testing.T) {
 		if code := Run(args, failingIO{}, &out, &diagnostic); code != 0 || !strings.Contains(out.String(), "Usage: renodash parse") || diagnostic.Len() != 0 {
 			t.Fatalf("args=%v code=%d stdout=%q stderr=%q", args, code, out.String(), diagnostic.String())
 		}
+		if !strings.Contains(out.String(), "renodash pr OWNER/REPO#PR_NUMBER | https://github.com/OWNER/REPO/pull/PR_NUMBER") {
+			t.Fatalf("args=%v missing PR usage in %q", args, out.String())
+		}
 	}
 }

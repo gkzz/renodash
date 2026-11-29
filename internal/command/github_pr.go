@@ -14,13 +14,14 @@ import (
 
 // Fetch the same check fields as gh pr view, with explicit HTTP metadata.
 // See https://github.com/cli/cli/blob/v2.97.0/api/query_builder.go.
-const prQuery = `query($owner:String!,$repo:String!,$number:Int!,$cursor:String){repository(owner:$owner,name:$repo){pullRequest(number:$number){number url state title isDraft headRefOid updatedAt mergeable mergeStateStatus commits(last:1){nodes{commit{oid statusCheckRollup{contexts(first:100,after:$cursor){nodes{__typename ... on StatusContext{context state targetUrl createdAt description} ... on CheckRun{name checkSuite{workflowRun{workflow{name}}} status conclusion startedAt completedAt detailsUrl}} pageInfo{hasNextPage endCursor}}}}}}}}}`
+const prQuery = `query($owner:String!,$repo:String!,$number:Int!,$cursor:String,$includeRequired:Boolean=false){repository(owner:$owner,name:$repo){pullRequest(number:$number){number url state title isDraft headRefOid baseRefName @include(if:$includeRequired) updatedAt mergeable mergeStateStatus commits(last:1){nodes{commit{oid statusCheckRollup{contexts(first:100,after:$cursor){nodes{__typename ... on StatusContext{context state targetUrl createdAt description isRequired(pullRequestNumber:$number) @include(if:$includeRequired)} ... on CheckRun{name checkSuite{workflowRun{workflow{name}}} status conclusion startedAt completedAt detailsUrl isRequired(pullRequestNumber:$number) @include(if:$includeRequired)}} pageInfo{hasNextPage endCursor}}}}}}}}}`
 
 type graphQLVariables struct {
-	Owner  string `json:"owner"`
-	Repo   string `json:"repo"`
-	Number int    `json:"number"`
-	Cursor string `json:"cursor,omitempty"`
+	Owner           string `json:"owner"`
+	Repo            string `json:"repo"`
+	Number          int    `json:"number"`
+	Cursor          string `json:"cursor,omitempty"`
+	IncludeRequired bool   `json:"includeRequired,omitempty"`
 }
 
 type graphQLRequest struct {
@@ -79,6 +80,14 @@ func (c *githubHTTPClient) fetchPRPage(ctx context.Context, token string, variab
 }
 
 func (c *githubHTTPClient) FetchPR(ctx context.Context, repo string, number int) ([]byte, error) {
+	return c.fetchPR(ctx, repo, number, false)
+}
+
+func (c *githubHTTPClient) FetchPRWithRequiredChecks(ctx context.Context, repo string, number int) ([]byte, error) {
+	return c.fetchPR(ctx, repo, number, true)
+}
+
+func (c *githubHTTPClient) fetchPR(ctx context.Context, repo string, number int, includeRequired bool) ([]byte, error) {
 	token, err := c.credentials(ctx)
 	if err != nil {
 		return nil, err
@@ -88,9 +97,10 @@ func (c *githubHTTPClient) FetchPR(ctx context.Context, repo string, number int)
 	seen := map[string]bool{}
 	var first map[string]json.RawMessage
 	var checks []json.RawMessage
+	var baseRef string
 	for {
 		body, header, err := c.fetchPRPage(ctx, token, graphQLVariables{
-			Owner: owner, Repo: name, Number: number, Cursor: cursor,
+			Owner: owner, Repo: name, Number: number, Cursor: cursor, IncludeRequired: includeRequired,
 		})
 		if err != nil {
 			return nil, err
@@ -146,6 +156,16 @@ func (c *githubHTTPClient) FetchPR(ctx context.Context, repo string, number int)
 		if len(commits.Nodes) != 1 || commits.Nodes[0].Commit.OID == "" {
 			return nil, &requestError{code: "invalid_metadata"}
 		}
+		if includeRequired {
+			var pageBase string
+			if err := json.Unmarshal(pr["baseRefName"], &pageBase); err != nil || pageBase == "" {
+				return nil, &requestError{code: "invalid_metadata"}
+			}
+			if first != nil && pageBase != baseRef {
+				return nil, &requestError{code: "base_changed"}
+			}
+			baseRef = pageBase
+		}
 		if first == nil {
 			first = pr
 		} else if !bytes.Equal(first["headRefOid"], pr["headRefOid"]) {
@@ -184,7 +204,7 @@ func (c *githubHTTPClient) FetchPR(ctx context.Context, repo string, number int)
 	if checks == nil {
 		checks = []json.RawMessage{}
 	}
-	normalized, err := normalizeChecks(checks)
+	normalized, err := normalizeChecks(checks, includeRequired)
 	if err != nil {
 		return nil, err
 	}
@@ -199,11 +219,12 @@ func (c *githubHTTPClient) FetchPR(ctx context.Context, repo string, number int)
 
 // Match the JSON exported by gh pr view, rather than exposing GraphQL nodes.
 // See https://github.com/cli/cli/blob/v2.97.0/api/export_pr.go.
-func normalizeChecks(nodes []json.RawMessage) ([]json.RawMessage, error) {
+func normalizeChecks(nodes []json.RawMessage, includeRequired bool) ([]json.RawMessage, error) {
 	checks := make([]json.RawMessage, 0, len(nodes))
 	for _, node := range nodes {
 		var c struct {
 			Type                                 string `json:"__typename"`
+			IsRequired                           *bool
 			Name, Status, Conclusion, DetailsURL string
 			StartedAt, CompletedAt, CreatedAt    time.Time
 			Context, State, TargetURL            string
@@ -222,6 +243,12 @@ func normalizeChecks(nodes []json.RawMessage) ([]json.RawMessage, error) {
 			check = map[string]any{"__typename": c.Type, "context": c.Context, "state": c.State, "targetUrl": c.TargetURL, "startedAt": c.CreatedAt}
 		default:
 			return nil, &requestError{code: "invalid_metadata"}
+		}
+		if includeRequired {
+			if c.IsRequired == nil {
+				return nil, &requestError{code: "invalid_metadata"}
+			}
+			check["isRequired"] = *c.IsRequired
 		}
 		data, err := json.Marshal(check)
 		if err != nil {

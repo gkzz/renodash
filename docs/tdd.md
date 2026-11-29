@@ -26,6 +26,8 @@ Track missing specifications, test gaps, and follow-up work in [GitHub Issues](h
 Run commands from the repository root with the tools described in [Development](development.md).
 
 1. Choose one observable behavior. Find its specification and state the expected input, result, and failure conditions.
+   When changing an external API integration, check the rules that apply in the official documentation or published schema.
+   Use those rules to decide what the tests should expect.
 2. **Red:** add a focused test with independent expected values. Run it and confirm that it fails because the behavior is missing.
    A compile error, missing fixture, or unavailable tool does not establish the intended failure.
 3. **Green:** make the smallest implementation change that satisfies the behavior. Run the focused test, then the affected package tests.
