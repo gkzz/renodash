@@ -133,3 +133,20 @@ func TestOfflineSummaryGolden(t *testing.T) {
 		t.Fatalf("offline summary differs from jq golden:\n%s", got)
 	}
 }
+
+func TestDashboardSummaryCommand(t *testing.T) {
+	const input = `{
+		"source":{"issue_number":5,"issue_url":"https://github.com/example/project/issues/5","fetched_at":"2026-11-29T00:00:00Z"},
+		"items":[{"section":"Pending Approval","action":"approve-branch","title":"Update sample"}],
+		"pull_requests":[{"number":7,"url":"https://github.com/example/project/pull/7","head_sha":"abc123","fetched_at":"2026-11-29T00:00:01Z","checks":[]}],
+		"retrieval":{"status":"partial","errors":[{"number":8,"code":"timeout","attempts":2}]}
+	}`
+	var out, diagnostic bytes.Buffer
+	if code := runWithClient(fakeGitHubClient{}, []string{"summary"}, strings.NewReader(input), &out, &diagnostic); code != 0 {
+		t.Fatalf("code=%d stderr=%s", code, &diagnostic)
+	}
+	assertContains(t, out.String(), "**Fetched at:** 2026-11-29T00:00:00Z", "Pending Approval", "Unknown (no checks returned)", "abc123", "2026-11-29T00:00:01Z", "Partial PR retrieval", "| #8 | timeout | 2 |")
+	if strings.Contains(out.String(), "saved GitHub snapshots") {
+		t.Fatal("Dashboard report uses fixture provenance")
+	}
+}

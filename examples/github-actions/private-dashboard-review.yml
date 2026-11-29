@@ -1,0 +1,50 @@
+name: Review Renovate Dashboard
+
+on:
+  workflow_dispatch:
+    inputs:
+      dashboard:
+        description: Dashboard reference (OWNER/REPO#ISSUE_NUMBER)
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  review:
+    if: ${{ github.event.repository.private && github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: "1.27"
+          cache: false
+
+      - name: Install renodash
+        env:
+          RENODASH_VERSION: ${{ vars.RENODASH_VERSION }}
+        run: |
+          : "${RENODASH_VERSION:?Set RENODASH_VERSION to a release or commit with renodash summary}"
+          GOBIN="$RUNNER_TEMP" go install "github.com/gkzz/renodash@$RENODASH_VERSION"
+
+      - name: Fetch Dashboard evidence
+        env:
+          GH_TOKEN: ${{ secrets.RENODASH_READ_TOKEN }}
+          DASHBOARD: ${{ inputs.dashboard }}
+        run: |
+          : "${GH_TOKEN:?Set the RENODASH_READ_TOKEN secret}"
+          printf '%s\n' "$DASHBOARD" | "$RUNNER_TEMP/renodash" get \
+            --with-pr-metadata --allow-partial --stdin > "$RUNNER_TEMP/dashboard.json"
+
+      - name: Write Job Summary
+        run: |
+          "$RUNNER_TEMP/renodash" summary < "$RUNNER_TEMP/dashboard.json" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep evidence JSON
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dashboard-evidence
+          path: ${{ runner.temp }}/dashboard.json
+          if-no-files-found: error
+          retention-days: 1

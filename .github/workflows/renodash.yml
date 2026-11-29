@@ -41,6 +41,8 @@ jobs:
           test ! -s "$RUNNER_TEMP/get.stdout"
           grep -F 'GitHub authentication failed' "$RUNNER_TEMP/get.stderr"
           RENODASH_OUTPUT="$PWD/renodash.json" go test -count=1 ./...
+          "$RUNNER_TEMP/renodash" summary < renodash.json > "$RUNNER_TEMP/dashboard-summary.md"
+          grep -F '**Fetched at:**' "$RUNNER_TEMP/dashboard-summary.md"
 
       - name: Generate renodash summary
         run: |

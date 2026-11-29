@@ -3,7 +3,7 @@
 `RenderOffline` converts saved renodash JSON into Markdown for the offline Actions Summary.
 It does not fetch GitHub data or decide whether a pull request (PR) can merge.
 The output describes the saved-snapshot test scenario, including its constructed Dashboard and capture-time limitations.
-This is not a general renderer for live Dashboard observations.
+Use the [Dashboard summary command](#dashboard-summary-command) for review output from a live fetch.
 
 See [JSON and parsing](../dashboard/dashboard.md) for command output fields.
 The renderer validates only the subset described below; successful rendering does not check the complete command output contract.
@@ -158,3 +158,18 @@ In [offline_summary_test.go](../../../../internal/command/offline_summary_test.g
 This evidence is representative, not exhaustive.
 Some validation details, including nonpositive numbers and the absence of timestamp or repository matching, follow from implementation review rather than dedicated boundary tests.
 Offline tests do not establish live GitHub state or support on other operating systems.
+
+## Dashboard summary command
+
+`renodash summary` reads one saved `renodash get` JSON object from standard input and writes Markdown to standard output.
+It makes no GitHub requests. It uses the source, URL, escaping, and output rules above.
+Use `get --with-pr-metadata --allow-partial` to include successful PR observations and retrieval errors.
+
+The review summary labels the Dashboard timestamp **Fetched at** and marks checked candidates.
+It shows the head SHA and fetch time for each returned PR.
+If a check result is absent, the summary shows it as unknown.
+If no PR metadata was returned, the summary says so.
+For a partial result, it lists the failed PR number or link, error code, and attempt count.
+A malformed input or output error produces exit code 1.
+
+The command test in [offline_summary_test.go](../../../../internal/command/offline_summary_test.go) covers partial results with an observed PR and a failed request.

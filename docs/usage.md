@@ -9,6 +9,7 @@ renodash parses saved Markdown or fetches and parses a GitHub issue. See the [JS
 | Parse a saved Dashboard | `renodash parse < dashboard.md` | A local Markdown file; no network or authentication |
 | Fetch and parse an issue | `renodash get OWNER/REPO#ISSUE_NUMBER` | GitHub authentication and issue read access |
 | Include linked pull request (PR) states and checks | `renodash get --with-pr-metadata OWNER/REPO#ISSUE_NUMBER` | The `get` requirements plus read access to linked PR metadata and checks |
+| Render saved Dashboard results | `renodash summary < dashboard.json` | JSON from `renodash get` |
 
 Replace `OWNER/REPO#ISSUE_NUMBER` with the Dashboard's repository and issue number.
 Both commands extract information. They do not change checkboxes, create PRs, or apply updates.
@@ -172,12 +173,34 @@ perform live dependency review or make merge decisions. The `renodash-offline`
 artifact stores the output JSON for 1 day.
 
 For local fixture execution and summary rendering, see the [fixture instructions](../testdata/pr-metadata/README.md#run-locally).
-The renderer labels input as saved snapshots, so use it only with offline fixture results.
+The fixture renderer labels its input as saved snapshots.
 
 Fixture refreshes are deliberate. Review their provenance, source URLs, capture
 time, and captured versus synthetic data together. See the fixture README for
-local execution and coverage limitations. Live review would require a separate
-workflow that runs trusted code.
+local execution and coverage limitations.
+
+### Review a Dashboard in a private repository
+
+Use a private repository to keep the review and its evidence visible to that repository's readers.
+The repository that hosts the Dashboard can be public or private.
+
+1. Copy the [example workflow](../examples/github-actions/private-dashboard-review.yml) into `.github/workflows/` on the private repository's default branch.
+2. Set the repository variable `RENODASH_VERSION` to a reviewed release or full commit SHA that includes `renodash summary`.
+3. Set the Actions secret `RENODASH_READ_TOKEN` to a token with read access to the target Dashboard, PRs, and checks. See [GitHub Actions permissions](#github-actions-permissions).
+4. Run **Review Renovate Dashboard** from the default branch and enter `OWNER/REPO#ISSUE_NUMBER`.
+
+Open the run's Job Summary for candidates, observed checks, and any PR retrieval errors.
+Download the `dashboard-evidence` artifact for the JSON, which is kept for one day.
+Use the Dashboard link to approve updates and the PR link to check current merge requirements.
+
+You can render an existing result locally with the same command the workflow uses.
+
+```bash
+renodash summary < dashboard.json
+```
+
+The [public offline workflow](../.github/workflows/renodash.yml) tests this command with saved data.
+The private workflow example needs a manual run with real credentials.
 
 ## Parse saved Markdown
 
