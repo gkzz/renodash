@@ -19,6 +19,8 @@ Use the same TLS, redirect, proxy, and credential rules as Issue requests.
 - Require exactly one commit on every page; otherwise return `invalid_metadata`.
 - Allow a null check rollup on the initial page. Require a non-null rollup on continuation pages; otherwise return `invalid_pagination`.
 - Normalize checks to the existing `gh pr view --json` format: flatten `workflowName`, rename StatusContext `createdAt` to `startedAt`, and omit `description` and `checkSuite`.
+- When the query requests `isRequired`, keep its boolean value in the output. GitHub defines it as `Boolean!` for both [CheckRun](https://docs.github.com/en/graphql/reference/checks#checkrun) and [StatusContext](https://docs.github.com/en/graphql/reference/commits#statuscontext).
+- Leave `isRequired` out of the output when the query skips the field with `@include`.
 - Match GitHub CLI timestamp encoding, including `0001-01-01T00:00:00Z` for null check timestamps.
 - Reject GraphQL errors, missing or repeated page cursors, and head SHA changes between pages.
 - Require the queried commit to match the PR head SHA. This does not prove required-check coverage or merge readiness.
@@ -46,6 +48,8 @@ If an HTTP 200 response body times out, keep the timeout category and honor any 
 | Invalid JSON in a successful response, or an unreadable body needed for classification | `decode_error` |
 | Missing or null commits, missing or multiple commit nodes, or an empty commit OID | `invalid_metadata` |
 | Missing or null check nodes, or a missing or unsupported check node type | `invalid_metadata` |
+| Missing or null `isRequired` when requested | `invalid_metadata` |
+| `isRequired` has a value other than `true`, `false`, or `null` | `decode_error` |
 | Head SHA mismatch or change between pages | `head_changed` |
 | Missing or null check page metadata (including `hasNextPage`), or missing or repeated page cursor | `invalid_pagination` |
 
@@ -72,6 +76,7 @@ Tests: [github_pr_test.go](../../../../internal/command/github_pr_test.go).
 - `TestHTTPPRPaginationAndArguments` checks query variables, page continuation, and response unwrapping.
 - `TestHTTPPRRejectsIncompleteEvidence`, `TestHTTPPRCommitErrorClassification`, and `TestHTTPPRRejectsMissingCommitOID` check response validation.
 - `TestHTTPPRCheckCompatibility` and `TestHTTPPRPendingCheckTimes` check field and timestamp normalization.
+- `TestHTTPPRRequiredCheckMetadata` checks boolean values, cases where the query skips the field, and invalid responses.
 - `TestHTTPPRInitialNullRollup` checks a head commit without checks.
 - `TestStructuredHTTPFailures`, `TestHTTPPRClassifiesHTTPFailures`, and `TestHTTPPRSecondaryRateLimit` check error classification and wait headers.
 - `TestHTTPPRForbiddenPartialCollection` checks that transport classifications control later PR requests.

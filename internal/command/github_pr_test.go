@@ -22,7 +22,7 @@ import (
 )
 
 func graphPage(head, commit, cursor string, more bool, checks string) string {
-	page := `{"data":{"repository":{"pullRequest":{"number":4,"url":"https://github.com/Owner/Repo/pull/4","state":"OPEN","title":"Update","headRefOid":"` + head + `","updatedAt":"2026-11-25T00:00:00Z","commits":{"nodes":[{"commit":{"oid":"` + commit + `","statusCheckRollup":{"contexts":{"nodes":` + checks + `,"pageInfo":{"hasNextPage":` + map[bool]string{true: "true", false: "false"}[more] + `,"endCursor":"` + cursor + `"}}}}}]}}}}}`
+	page := `{"data":{"repository":{"pullRequest":{"number":4,"baseRefName":"main","url":"https://github.com/Owner/Repo/pull/4","state":"OPEN","title":"Update","headRefOid":"` + head + `","updatedAt":"2026-11-25T00:00:00Z","commits":{"nodes":[{"commit":{"oid":"` + commit + `","statusCheckRollup":{"contexts":{"nodes":` + checks + `,"pageInfo":{"hasNextPage":` + map[bool]string{true: "true", false: "false"}[more] + `,"endCursor":"` + cursor + `"}}}}}]}}}}}`
 	return "HTTP/2.0 200 OK\r\nContent-Type: application/json\r\n\r\n" + page
 }
 func prTestClient(t *testing.T, pages ...string) (*githubHTTPClient, *[]graphQLVariables) {
@@ -69,6 +69,55 @@ func TestHTTPPRPaginationAndArguments(t *testing.T) {
 		t.Fatalf("variables=%+v want=%+v", *calls, want)
 	}
 }
+func TestHTTPPRRequiredCheckMetadata(t *testing.T) {
+	for _, kind := range []string{"CheckRun", "StatusContext"} {
+		for _, tc := range []struct {
+			name, field, wantValue, wantCode string
+			includeRequired                  bool
+		}{
+			{name: "true", field: `,"isRequired":true`, wantValue: "true", includeRequired: true},
+			{name: "false", field: `,"isRequired":false`, wantValue: "false", includeRequired: true},
+			{name: "null", field: `,"isRequired":null`, wantCode: "invalid_metadata", includeRequired: true},
+			{name: "missing", wantCode: "invalid_metadata", includeRequired: true},
+			{name: "string", field: `,"isRequired":"true"`, wantCode: "decode_error", includeRequired: true},
+			{name: "number", field: `,"isRequired":1`, wantCode: "decode_error", includeRequired: true},
+			{name: "not requested"},
+		} {
+			t.Run(kind+"/"+tc.name, func(t *testing.T) {
+				checks := `[{"__typename":"` + kind + `"` + tc.field + `}]`
+				client, calls := prTestClient(t, graphPage("abc", "abc", "", false, checks))
+				fetch := client.FetchPR
+				if tc.includeRequired {
+					fetch = client.FetchPRWithRequiredChecks
+				}
+				data, err := fetch(context.Background(), "Owner/Repo", 4)
+				if len(*calls) != 1 || (*calls)[0].IncludeRequired != tc.includeRequired {
+					t.Fatalf("unexpected requests: %+v", *calls)
+				}
+				if tc.wantCode != "" {
+					var failure *requestError
+					if data != nil || !errors.As(err, &failure) || failure.code != tc.wantCode {
+						t.Fatalf("data=%s err=%v, want %s and no data", data, err, tc.wantCode)
+					}
+					return
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				var pr struct {
+					Checks []struct {
+						Required json.RawMessage `json:"isRequired"`
+					} `json:"statusCheckRollup"`
+				}
+				if err := json.Unmarshal(data, &pr); err != nil || len(pr.Checks) != 1 ||
+					string(pr.Checks[0].Required) != tc.wantValue {
+					t.Fatalf("data=%s err=%v, want isRequired=%q", data, err, tc.wantValue)
+				}
+			})
+		}
+	}
+}
+
 func TestHTTPPRRetriesFromFirstPage(t *testing.T) {
 	first := graphPage("abc", "abc", "next", true, `[{"__typename":"CheckRun","name":"test"}]`)
 	last := graphPage("abc", "abc", "", false, "[]")

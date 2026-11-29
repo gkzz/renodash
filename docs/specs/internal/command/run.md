@@ -1,6 +1,6 @@
 # Command dispatch
 
-Select a command and report its exit code. See [Markdown parsing](parse.md), [Dashboard fetching](get.md), and [Version output](version.md).
+Select a command and report its exit code. See [Markdown parsing](parse.md), [Dashboard fetching](get.md), [PR inspection](inspect-pr.md), and [Version output](version.md).
 
 ## Behavior
 
@@ -12,10 +12,12 @@ Command and option names are case-sensitive.
 
 | Arguments | Behavior |
 | --- | --- |
-| No arguments | Fail with `expected subcommand: parse, get, or version (use --help for usage)` |
-| `--help` or `-h` alone | Print top-level usage to stdout |
+| No arguments | Fail with `expected subcommand: parse, get, pr, or version (use --help for usage)` |
+| `--help` or `-h` alone | Print top-level usage to stdout, including both PR reference forms |
 | `parse ...` | Parse flags, then read Markdown from stdin |
 | `get ...` | Delegate to the fetching command; read a target from stdin only with `--stdin` |
+| `pr PR_REFERENCE` | Inspect one PR using a repository reference or GitHub PR URL |
+| `pr --help` or `pr -h` | Print PR usage to stdout |
 | `version` | Print build information; do not read stdin |
 | `version --help` or `version -h` | Print version usage to stdout |
 | Other arguments after `version` | Fail with `unexpected argument: <first argument after version>` |

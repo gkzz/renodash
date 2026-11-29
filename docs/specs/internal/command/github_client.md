@@ -1,6 +1,6 @@
 # GitHub client
 
-Fetch Dashboard issues through the GitHub REST API and linked pull requests (PRs) through GraphQL.
+Fetch Dashboard issues through the GitHub REST API and pull requests (PRs) through GraphQL.
 See [PR transport](github_pr.md) for GraphQL responses, check pages, and HTTP error classification.
 
 ## Transport choice
@@ -27,7 +27,7 @@ An offline CLI integration test verified issue and PR retrieval with an environm
 Check context cancellation before looking up credentials.
 Use the first nonempty token from `GH_TOKEN`, `GITHUB_TOKEN`, or `gh auth token --hostname github.com`.
 Trim surrounding whitespace.
-Resolve the token on the first fetch and reuse it for Issue and linked PR requests.
+Resolve the token on the first fetch and reuse it for issue and PR requests.
 A rejected token ends the fetch.
 
 ### Deadlines and cancellation
@@ -63,9 +63,16 @@ Issue errors omit credentials, response headers, and error response bodies.
 
 ## Implementation and test evidence
 
-The unexported `githubClient` interface in [github_client.go](../../../../internal/command/github_client.go) contains `FetchIssue` and `FetchPR`.
+The unexported `githubClient` interface in [github_client.go](../../../../internal/command/github_client.go) supports three operations.
+
+- `FetchIssue` fetches a Dashboard issue.
+- `FetchPR` fetches metadata and checks for a linked PR.
+- `FetchPRWithRequiredChecks` also requests whether GitHub requires each check for the PR. The [`pr` command](inspect-pr.md) uses this operation.
+
 `Run` provides a client with a shared HTTP transport for REST and GraphQL.
 
 - [github_issue_test.go](../../../../internal/command/github_issue_test.go) checks credentials, request headers, HTTP errors, redirects, and context behavior.
 - [github_client_test.go](../../../../internal/command/github_client_test.go) checks missing credentials and cancellation during saved login lookup. It also checks that canceled requests discard successful responses.
+- [github_pr_test.go](../../../../internal/command/github_pr_test.go) checks PR transport, including required-check values and invalid API responses.
+- [inspect_pr_test.go](../../../../internal/command/inspect_pr_test.go) checks the output of the `pr` command across pages and rejects results when the head or base changes.
 - [offline_get_test.go](../../../../internal/command/offline_get_test.go) checks command JSON with offline Issue and PR responses, including an actual CLI run without `gh`.
