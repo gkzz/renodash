@@ -31,9 +31,12 @@ func offlinePR(w http.ResponseWriter, req *http.Request) error {
 			return err
 		}
 		err = json.NewEncoder(log).Encode(target.Number)
-		log.Close()
+		closeErr := log.Close()
 		if err != nil {
 			return err
+		}
+		if closeErr != nil {
+			return closeErr
 		}
 	}
 	mode := os.Getenv("OFFLINE_MODE")

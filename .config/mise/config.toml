@@ -9,6 +9,7 @@ dir = "{{ cwd }}"
 [tools]
 # 開発・CIで実際に使うGoのバージョン。go.modの最低要求バージョン以上にする。
 go = "1.27.4"
+golangci-lint = "2.14.0"
 node = "24.22.3"
 pnpm = "12.20.0"
 
@@ -21,7 +22,7 @@ run = ["go mod download", "pnpm install --frozen-lockfile"]
 
 [tasks.versions]
 description = "開発ツールのバージョンを表示する"
-run = ["go version", "node --version", "pnpm --version"]
+run = ["go version", "golangci-lint version", "node --version", "pnpm --version"]
 
 [tasks.lint]
 description = "Goの整形状態、静的解析、英語・日本語ドキュメントを検査する"
@@ -44,7 +45,7 @@ if [ -n "$unformatted" ]; then
   printf 'Run make go-fmt to format these files:\n%s\n' "$unformatted"
   exit 1
 fi
-go vet ./...
+golangci-lint run --allow-serial-runners ./...
 '''
 
 [tasks.go-test]

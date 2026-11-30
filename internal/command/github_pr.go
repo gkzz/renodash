@@ -52,7 +52,7 @@ func (c *githubHTTPClient) fetchPRPage(ctx context.Context, token string, variab
 		}
 		return nil, nil, errors.New("GitHub PR request failed")
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if err := ctx.Err(); err != nil {
 		return nil, nil, err
 	}

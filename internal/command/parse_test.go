@@ -16,7 +16,7 @@ func TestFixtures(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				defer input.Close()
+				defer func() { _ = input.Close() }()
 				want, err := os.ReadFile("testdata/" + name + ".json")
 				if err != nil {
 					t.Fatal(err)

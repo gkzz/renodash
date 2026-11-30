@@ -40,7 +40,7 @@ func newHarness(t *testing.T) offlineHarness {
 	client.http.Transport = issueRoundTripper(func(req *http.Request) (*http.Response, error) {
 		response := httptest.NewRecorder()
 		if req.Body != nil {
-			defer req.Body.Close()
+			defer func() { _ = req.Body.Close() }()
 		}
 		handler.ServeHTTP(response, req)
 		return response.Result(), nil

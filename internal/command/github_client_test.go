@@ -36,7 +36,7 @@ func TestSavedTokenCancelsRunningProcess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer listener.Close()
+	defer func() { _ = listener.Close() }()
 	if err := listener.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +61,7 @@ func TestSavedTokenCancelsRunningProcess(t *testing.T) {
 	if err != nil {
 		t.Fatalf("wait for helper startup: %v", err)
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	if err := conn.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
 		t.Fatal(err)
 	}
