@@ -1,0 +1,18 @@
+version: "2"
+
+linters:
+  default: none
+  enable:
+    - errcheck
+    - govet
+    - staticcheck
+    - unused
+  settings:
+    staticcheck:
+      # Enable correctness checks without style or rewrite suggestions.
+      checks: ["SA*"]
+
+# Formatters are intentionally omitted.
+# Use the Go toolchain's gofmt for repository-wide formatting,
+# including testdata and files excluded by build constraints.
+# Keep golangci-lint focused on static analysis.

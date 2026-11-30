@@ -94,7 +94,9 @@ func TestRunFetchesIssueOverHTTP1(t *testing.T) {
 		if req.UserAgent() != "renodash" || req.Header.Get("X-GitHub-Api-Version") != "2022-11-28" {
 			t.Error("unexpected GitHub API headers")
 		}
-		fmt.Fprint(w, `{"body":"## Open","number":4,"html_url":"https://github.com/Owner/Repo/issues/4","updated_at":"2026-11-03T12:42:39Z"}`)
+		if _, err := fmt.Fprint(w, `{"body":"## Open","number":4,"html_url":"https://github.com/Owner/Repo/issues/4","updated_at":"2026-11-03T12:42:39Z"}`); err != nil {
+			t.Error(err)
+		}
 	}))
 	server.EnableHTTP2 = true
 	server.TLS = &tls.Config{NextProtos: []string{"h2", "http/1.1"}}
@@ -150,7 +152,9 @@ func TestFetchIssueCredentials(t *testing.T) {
 					req.Header.Get("Accept") != "application/vnd.github+json" {
 					t.Error("unexpected request headers")
 				}
-				fmt.Fprint(w, issue)
+				if _, err := fmt.Fprint(w, issue); err != nil {
+					t.Error(err)
+				}
 			})
 			var out, diagnostic bytes.Buffer
 			code := runWithClient(client, []string{"get", "Owner/Repo#04"}, nil, &out, &diagnostic)
@@ -191,7 +195,9 @@ func TestFetchIssueHTTPErrors(t *testing.T) {
 				w.Header().Set("Location", "https://example.invalid/credential-marker")
 				w.Header().Set("Content-Length", "200")
 				w.WriteHeader(tc.status)
-				fmt.Fprint(w, "credential-marker raw-body-marker")
+				if _, err := fmt.Fprint(w, "credential-marker raw-body-marker"); err != nil {
+					t.Error(err)
+				}
 			})
 			var out, diagnostic bytes.Buffer
 			code := runWithClient(client, []string{"get", "--with-pr-metadata", "--allow-partial", "Owner/Repo#4"}, nil, &out, &diagnostic)
@@ -234,7 +240,9 @@ func TestFetchIssueContext(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 		client := useIssueServer(t, func(w http.ResponseWriter, req *http.Request) {
-			fmt.Fprint(w, "{")
+			if _, err := fmt.Fprint(w, "{"); err != nil {
+				t.Error(err)
+			}
 			w.(http.Flusher).Flush()
 			cancel()
 			<-req.Context().Done()

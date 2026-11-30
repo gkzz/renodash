@@ -13,10 +13,21 @@ uses jq for its JSON smoke test.
 
 ```sh
 make go-fmt  # Format Go source
-make lint    # Check Go formatting, run go vet, and lint English and Japanese docs
+make go-lint # Check Go formatting and run static analysis
+make lint    # Run Go checks and lint English and Japanese docs
 make test    # Run tests
 make check   # Run all lint checks and Go tests
 ```
+
+| Tool | Role |
+| --- | --- |
+| `gofmt` | Formats Go source with `make go-fmt`. The lint task also checks formatting across the repository. |
+| `golangci-lint` | Runs static analysis on Go packages. |
+| `go test` | Runs tests that verify program behavior. |
+| `govulncheck` | Checks Go code for known vulnerabilities in a separate CI audit job. |
+
+When updating Go, check that the pinned golangci-lint release supports the new Go version.
+Run `make go-lint` with both pinned tools before merging the update.
 
 You can also run tests directly with Go:
 

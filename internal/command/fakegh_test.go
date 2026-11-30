@@ -22,7 +22,9 @@ func TestMain(m *testing.M) {
 			if !slices.Equal(os.Args[1:], []string{"auth", "token", "--hostname", "github.com"}) {
 				os.Exit(2)
 			}
-			fmt.Fprint(os.Stdout, os.Getenv("COMMAND_FAKE_GH_PAYLOAD"))
+			if _, err := fmt.Fprint(os.Stdout, os.Getenv("COMMAND_FAKE_GH_PAYLOAD")); err != nil {
+				os.Exit(2)
+			}
 		case "wait":
 			conn, err := net.DialTimeout("tcp", os.Getenv("COMMAND_FAKE_GH_PAYLOAD"), 5*time.Second)
 			if err != nil {
@@ -32,8 +34,12 @@ func TestMain(m *testing.M) {
 			if err := conn.SetDeadline(time.Now().Add(30 * time.Second)); err != nil {
 				os.Exit(2)
 			}
-			fmt.Fprint(os.Stdout, "partial response")
-			fmt.Fprint(os.Stderr, "HTTP 401 token=secret")
+			if _, err := fmt.Fprint(os.Stdout, "partial response"); err != nil {
+				os.Exit(2)
+			}
+			if _, err := fmt.Fprint(os.Stderr, "HTTP 401 token=secret"); err != nil {
+				os.Exit(2)
+			}
 			if _, err := io.WriteString(conn, "ready\n"); err != nil {
 				os.Exit(2)
 			}
@@ -41,7 +47,7 @@ func TestMain(m *testing.M) {
 			_, _ = io.Copy(io.Discard, conn)
 			_ = conn.Close()
 		default:
-			fmt.Fprintln(os.Stderr, "unsupported command fake gh mode")
+			_, _ = fmt.Fprintln(os.Stderr, "unsupported command fake gh mode")
 			os.Exit(2)
 		}
 		os.Exit(0)

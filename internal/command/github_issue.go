@@ -27,14 +27,14 @@ func (c *githubHTTPClient) FetchIssue(ctx context.Context, repo string, number i
 	resp, err := c.http.Do(req)
 	if ctx.Err() != nil {
 		if resp != nil {
-			resp.Body.Close()
+			_ = resp.Body.Close()
 		}
 		return nil, ctx.Err()
 	}
 	if err != nil {
 		return nil, errors.New("GitHub issue request failed")
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	switch resp.StatusCode {
 	case http.StatusOK:

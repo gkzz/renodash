@@ -9,12 +9,12 @@ help:
 		'  install         Preview tool and dependency installation' \
 		'  install-apply   Install mise-managed tools and project dependencies' \
 		'  tasks           List mise tasks' \
-		'  lint            Check Go formatting, run go vet, and lint English and Japanese docs' \
+		'  lint            Check Go formatting, run golangci-lint, and lint English and Japanese docs' \
 		'  test            Run all Go tests' \
 		'  check           Run all lint checks and Go tests' \
 		'  docs-lint       Lint English and Japanese documentation with textlint' \
 		'  go-fmt          Format Go source files' \
-		'  go-lint         Check Go formatting and run go vet' \
+		'  go-lint         Check Go formatting and run golangci-lint' \
 		'  go-test         Run all Go tests' \
 		'  versions        Print development tool versions'
 

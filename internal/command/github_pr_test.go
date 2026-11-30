@@ -36,7 +36,7 @@ func prTestClient(t *testing.T, pages ...string) (*githubHTTPClient, *[]graphQLV
 			req.Header.Get("Authorization") != "Bearer fixture-token" || req.Header.Get("Content-Type") != "application/json" {
 			t.Fatal("unexpected GraphQL request")
 		}
-		defer req.Body.Close()
+		defer func() { _ = req.Body.Close() }()
 		var request graphQLRequest
 		if err := json.NewDecoder(req.Body).Decode(&request); err != nil || request.Query != prQuery {
 			t.Fatalf("invalid GraphQL payload: %v", err)
@@ -247,9 +247,13 @@ func TestHTTPPRCheckCompatibility(t *testing.T) {
 		t.Fatal(err)
 	}
 	var got any
-	json.Unmarshal(pr["statusCheckRollup"], &got)
+	if err := json.Unmarshal(pr["statusCheckRollup"], &got); err != nil {
+		t.Fatal(err)
+	}
 	var want any
-	json.Unmarshal([]byte(`[{"__typename":"CheckRun","name":"test","workflowName":"CI","status":"COMPLETED","conclusion":"SUCCESS","startedAt":"2026-11-25T00:00:00Z","completedAt":"2026-11-25T00:01:00Z","detailsUrl":"https://example.com/check"},{"__typename":"StatusContext","context":"external","state":"SUCCESS","targetUrl":"https://example.com/status","startedAt":"2026-11-25T00:00:00Z"}]`), &want)
+	if err := json.Unmarshal([]byte(`[{"__typename":"CheckRun","name":"test","workflowName":"CI","status":"COMPLETED","conclusion":"SUCCESS","startedAt":"2026-11-25T00:00:00Z","completedAt":"2026-11-25T00:01:00Z","detailsUrl":"https://example.com/check"},{"__typename":"StatusContext","context":"external","state":"SUCCESS","targetUrl":"https://example.com/status","startedAt":"2026-11-25T00:00:00Z"}]`), &want); err != nil {
+		t.Fatal(err)
+	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("checks=%s", pr["statusCheckRollup"])
 	}
@@ -412,7 +416,7 @@ func TestStructuredHTTPFailures(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer resp.Body.Close()
+			defer func() { _ = resp.Body.Close() }()
 			body, err := io.ReadAll(resp.Body)
 			if err != nil {
 				t.Fatal(err)

@@ -12,7 +12,8 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 
 func runWithClient(client githubClient, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if err := execute(client, args, stdin, stdout, stderr); err != nil {
-		fmt.Fprintf(stderr, "error: %v\n", err)
+		// The command has already failed. Writing its diagnostic is best effort.
+		_, _ = fmt.Fprintf(stderr, "error: %v\n", err)
 		return 1
 	}
 	return 0
