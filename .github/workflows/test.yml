@@ -39,6 +39,6 @@ jobs:
       - name: Install mise
         uses: ./.github/actions/setup-mise
       - name: Install Go
-        run: mise install go
+        run: mise install --locked go
       - name: Test executable behavior
-        run: go test ./internal/command -count=1
+        run: mise exec -- go test ./internal/command -count=1
