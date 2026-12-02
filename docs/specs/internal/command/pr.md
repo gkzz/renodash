@@ -133,7 +133,7 @@ These values alone do not prove that a PR is ready to merge.
 It differs from the PR update time (`updated_at`) and Dashboard fetch time (`source.fetched_at`).
 PR and check data may change during fetching. The timestamp does not prove that every check applies to `head_sha`.
 
-The `checks` array contains the check runs and commit status contexts that `githubHTTPClient.FetchPR` retrieves through the GitHub GraphQL API.
+The `checks` array contains the check runs and commit status contexts that `github.Client.FetchPR` retrieves through the GitHub GraphQL API.
 The client follows pagination for the PR's head commit and normalizes the check objects to the `gh pr view --json` format.
 Check runs include fields such as `name`, `status`, and `conclusion`.
 Commit status contexts include `context` and `state`.
