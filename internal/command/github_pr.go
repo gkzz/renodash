@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -49,8 +50,7 @@ func (c *githubHTTPClient) readResponse(ctx context.Context, req *http.Request, 
 		if ctx.Err() != nil {
 			return nil, nil, ctx.Err()
 		}
-		var timeout interface{ Timeout() bool }
-		if errors.As(err, &timeout) && timeout.Timeout() {
+		if isRequestTimeout(err) {
 			return nil, nil, &requestError{code: "timeout", retryable: true}
 		}
 		return nil, nil, errors.New(transportError)
@@ -61,10 +61,14 @@ func (c *githubHTTPClient) readResponse(ctx context.Context, req *http.Request, 
 	}
 	// Only a 403 without rate-limit headers needs its body to classify the failure.
 	failure := httpFailure(resp.StatusCode, resp.Header, nil, c.now)
+	// The Issues endpoint requires HTTP 200. GraphQL accepts any 2xx.
+	if failure == nil && req.Method == http.MethodGet && resp.StatusCode != http.StatusOK {
+		return nil, nil, &requestError{code: "http_error"}
+	}
 	if failure != nil && failure.code != "permission_denied" {
 		return nil, nil, failure
 	}
-	body, readErr := readGitHubResponse(resp.Body)
+	body, readErr := io.ReadAll(io.LimitReader(resp.Body, maxGitHubResponseBytes+1))
 	if err := ctx.Err(); err != nil {
 		if resp.StatusCode == http.StatusOK && errors.Is(err, context.DeadlineExceeded) {
 			if wait, known := rateLimitWait(resp.Header, c.now()); known {
@@ -73,8 +77,15 @@ func (c *githubHTTPClient) readResponse(ctx context.Context, req *http.Request, 
 		}
 		return nil, nil, err
 	}
+	if len(body) > maxGitHubResponseBytes {
+		return nil, nil, &requestError{code: "response_too_large"}
+	}
+	if isRequestTimeout(readErr) {
+		wait, _ := rateLimitWait(resp.Header, c.now())
+		return nil, nil, &requestError{code: "timeout", retryable: true, wait: wait}
+	}
 	if readErr != nil {
-		return nil, nil, readErr
+		return nil, nil, &requestError{code: "decode_error"}
 	}
 	if failure != nil {
 		return nil, nil, httpFailure(resp.StatusCode, resp.Header, body, c.now)

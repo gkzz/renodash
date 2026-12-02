@@ -94,8 +94,11 @@ renodash get --with-pr-metadata --allow-partial gkzz/renodash#5
 
 Read `retrieval.errors` for failed resources and attempt counts.
 Without `--allow-partial`, a final PR failure returns exit code `1` without result JSON.
-Temporary Dashboard and PR failures get up to three attempts. The five-minute limit covers Dashboard fetching, PR requests, and retry waits.
+Temporary Dashboard and PR failures, including response body timeouts, get up to three attempts. The five-minute limit covers Dashboard fetching, PR requests, and retry waits.
 It starts after target validation. Stdin reading waits for EOF and has no time limit.
+
+GitHub issue responses and individual PR response pages have an 8 MiB body limit.
+An oversized response fails with `response_too_large`.
 
 ### Read a target from stdin
 
@@ -270,6 +273,3 @@ A release prints `renodash v0.0.6`, using its installed version.
 A development build prints `renodash dev` and includes a commit suffix when a SHA is available.
 
 See [build information](development.md#build-information) for how the version, commit SHA, and `dirty` marker are determined.
-
-GitHub issue responses and individual PR response pages have an 8 MiB body limit.
-An oversized response fails with `response_too_large`.

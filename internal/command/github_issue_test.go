@@ -322,8 +322,14 @@ func TestGitHubResponseSize(t *testing.T) {
 	}
 }
 
+type timeoutResponseBody struct{}
+
+func (timeoutResponseBody) Read([]byte) (int, error) {
+	return 0, &net.DNSError{IsTimeout: true}
+}
+
 func TestGetRetriesIssue(t *testing.T) {
-	for _, status := range []int{403, 429, 503, 0, 401, 404} {
+	for _, status := range []int{403, 429, 503, 0, 200, 401, 404} {
 		t.Run(fmt.Sprint(status), func(t *testing.T) {
 			client := newGitHubHTTPClient()
 			client.token = "fixture"
@@ -338,24 +344,56 @@ func TestGetRetriesIssue(t *testing.T) {
 					return nil, &net.DNSError{IsTimeout: true}
 				}
 				header := make(http.Header)
+				if status == 200 {
+					header.Set("Retry-After", "2")
+					return &http.Response{StatusCode: status, Header: header, Body: io.NopCloser(timeoutResponseBody{})}, nil
+				}
 				if status == 429 || status == 403 {
 					header.Set("Retry-After", "2")
 				}
 				return &http.Response{StatusCode: status, Header: header, Body: io.NopCloser(strings.NewReader("raw-body-marker"))}, nil
 			})
-			var out, diagnostic bytes.Buffer
-			start := time.Now()
-			code := runWithClient(client, []string{"get", "Owner/Repo#4"}, nil, &out, &diagnostic)
-			if status == 401 || status == 404 {
-				if calls != 1 || code != 1 || out.Len() != 0 {
-					t.Fatalf("calls=%d code=%d stdout=%q", calls, code, out.String())
-				}
-			} else if calls != 2 || code != 0 || out.Len() == 0 {
-				t.Fatalf("calls=%d code=%d stderr=%q", calls, code, diagnostic.String())
+			var out bytes.Buffer
+			var waits []time.Duration
+			policy := defaultRetryPolicy(time.Now)
+			policy.delay = func(int) time.Duration { return time.Second }
+			policy.wait = func(_ context.Context, delay time.Duration) error {
+				waits = append(waits, delay)
+				return nil
 			}
-			if (status == 429 || status == 403) && time.Since(start) < 2*time.Second {
-				t.Fatal("retried before Retry-After")
+			err := executeGetInput(client, policy, []string{"Owner/Repo#4"}, nil, &out, io.Discard)
+			if status == 401 || status == 404 {
+				if calls != 1 || err == nil || out.Len() != 0 || len(waits) != 0 {
+					t.Fatalf("calls=%d error=%v stdout=%q waits=%v", calls, err, out.String(), waits)
+				}
+				return
+			}
+			if calls != 2 || err != nil || out.Len() == 0 {
+				t.Fatalf("calls=%d error=%v stdout=%q", calls, err, out.String())
+			}
+			wantWait := time.Second
+			if status == 429 || status == 403 || status == 200 {
+				wantWait = 2 * time.Second
+			}
+			if len(waits) != 1 || waits[0] != wantWait {
+				t.Fatalf("waits=%v want=[%s]", waits, wantWait)
 			}
 		})
+	}
+}
+
+func TestFetchIssueRejectsNonOKSuccessStatus(t *testing.T) {
+	client := newGitHubHTTPClient()
+	client.token = "fixture"
+	client.http.Transport = issueRoundTripper(func(*http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: http.StatusCreated,
+			Body:       io.NopCloser(strings.NewReader("raw-body-marker")),
+		}, nil
+	})
+	data, err := client.FetchIssue(t.Context(), "Owner/Repo", 4)
+	code, retryable, _ := requestFailure(err)
+	if data != nil || code != "http_error" || retryable {
+		t.Fatalf("bytes=%d code=%s retryable=%t", len(data), code, retryable)
 	}
 }

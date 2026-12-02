@@ -20,7 +20,7 @@ An offline CLI integration test verified issue and PR retrieval with an environm
 - Preserve repository casing and format numbers as decimal integers.
 - Use standard TLS verification, ignore proxy environment variables, and reject redirects.
 - Use HTTP/1.1 over TLS to keep credentials out of Go HTTP/2 debug logs.
-- Return the successful response body. The caller checks its metadata.
+- Return the HTTP 200 response body. The caller checks its metadata.
 
 ### Credentials
 
@@ -36,7 +36,7 @@ The caller sets time limits. The client applies the request context to HTTP requ
 
 | Scope | Time limit |
 | --- | --- |
-| Issue request | 30 seconds |
+| Each Issue attempt | 30 seconds |
 | Each PR attempt, including check pages | 30 seconds |
 | Dashboard and all PR attempts together | 5 minutes |
 
@@ -47,6 +47,11 @@ The caller sets time limits. The client applies the request context to HTTP requ
 
 See [Retries and partial results](retrieval.md) for retry waits, signal handling, and partial output.
 
+### Response size
+
+Limit each REST response body and each GraphQL page read by the client to 8 MiB after decompression.
+If a body exceeds this limit, discard it and return the non-retryable `response_too_large` category.
+
 ## Output and failures
 
 ### Issue errors
@@ -55,8 +60,11 @@ See [Retries and partial results](retrieval.md) for retry waits, signal handling
 | --- | --- |
 | Missing credentials or HTTP 401 | Authentication guidance |
 | HTTP 404 | `issue not found or inaccessible` |
-| Other HTTP errors | Issue request failure with numeric status |
-| Transport or response-read failure | Generic request or read error |
+| Other HTTP status | Shared [HTTP error category](github_pr.md) |
+| Transport or body read timeout | `timeout` |
+| Other transport failure | `GitHub issue request failed` |
+| Other body read failure | `decode_error` |
+| Oversized body | `response_too_large` |
 | Canceled or expired context | The context error |
 
 Issue errors omit credentials, response headers, and error response bodies.
@@ -76,8 +84,3 @@ The unexported `githubClient` interface in [github_client.go](../../../../intern
 - [github_pr_test.go](../../../../internal/command/github_pr_test.go) checks PR transport, including required-check values and invalid API responses.
 - [inspect_pr_test.go](../../../../internal/command/inspect_pr_test.go) checks the output of the `pr` command across pages and rejects results when the head or base changes.
 - [offline_get_test.go](../../../../internal/command/offline_get_test.go) checks command JSON with offline Issue and PR responses, including an actual CLI run without `gh`.
-
-### Response size
-
-Limit each REST response body and each GraphQL page read by the client to 8 MiB after decompression.
-If a body exceeds this limit, discard it and return the non-retryable `response_too_large` category.

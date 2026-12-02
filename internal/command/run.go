@@ -36,7 +36,7 @@ func execute(client githubClient, now func() time.Time, args []string, stdin io.
 		return errors.New("expected subcommand: parse, get, pr, or version (use --help for usage)")
 	}
 	if args[0] == "get" {
-		return executeGetInput(client, now, args[1:], stdin, stdout, stderr)
+		return executeGetInput(client, defaultRetryPolicy(now), args[1:], stdin, stdout, stderr)
 	}
 	if args[0] == "pr" {
 		return executeInspectPR(client, now, args[1:], stdout)

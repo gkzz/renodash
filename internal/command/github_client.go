@@ -89,13 +89,7 @@ func githubToken(ctx context.Context) (string, error) {
 
 const maxGitHubResponseBytes = 8 * 1024 * 1024
 
-func readGitHubResponse(body io.Reader) ([]byte, error) {
-	data, err := io.ReadAll(io.LimitReader(body, maxGitHubResponseBytes+1))
-	if len(data) > maxGitHubResponseBytes {
-		return nil, &requestError{code: "response_too_large"}
-	}
-	if err != nil {
-		return nil, &requestError{code: "decode_error"}
-	}
-	return data, nil
+func isRequestTimeout(err error) bool {
+	var timeout interface{ Timeout() bool }
+	return errors.As(err, &timeout) && timeout.Timeout()
 }
