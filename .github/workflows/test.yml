@@ -45,4 +45,4 @@ jobs:
       - name: Install Go
         run: mise install --locked go
       - name: Test executable behavior
-        run: mise exec -- go test ./internal/command -count=1
+        run: mise exec -- go test ./internal/command ./internal/github -count=1

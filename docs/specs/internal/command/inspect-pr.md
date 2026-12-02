@@ -14,7 +14,7 @@ If renodash sends a larger number, the API rejects it.
 
 ## Behavior
 
-The command uses the same credentials, commit checks, and rules for fetching pages as [linked PR retrieval](github_pr.md).
+The command uses the same credentials, commit checks, and rules for fetching pages as [linked PR retrieval](../github/pr.md).
 For each check run or external commit status that GitHub returns, GitHub reports whether the PR requires it.
 Every page must report the same base branch. If the base branch changes during pagination, the command discards the results and reports `base_changed`.
 

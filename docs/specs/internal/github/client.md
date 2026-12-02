@@ -1,7 +1,7 @@
 # GitHub client
 
 Fetch Dashboard issues through the GitHub REST API and pull requests (PRs) through GraphQL.
-See [PR transport](github_pr.md) for GraphQL responses, check pages, and HTTP error classification.
+See [PR transport](pr.md) for GraphQL responses, check pages, and HTTP error classification.
 
 ## Transport choice
 
@@ -45,7 +45,7 @@ The caller sets time limits. The client applies the request context to HTTP requ
 - Reject data returned after cancellation or deadline expiry, even if the client reports success.
 - Return client errors to the caller, which adds fetch context using `%w`.
 
-See [Retries and partial results](retrieval.md) for retry waits, signal handling, and partial output.
+See [Retries and partial results](../command/retrieval.md) for retry waits, signal handling, and partial output.
 
 ### Response size
 
@@ -60,7 +60,7 @@ If a body exceeds this limit, discard it and return the non-retryable `response_
 | --- | --- |
 | Missing credentials or HTTP 401 | Authentication guidance |
 | HTTP 404 | `issue not found or inaccessible` |
-| Other HTTP status | Shared [HTTP error category](github_pr.md) |
+| Other HTTP status | Shared [HTTP error category](pr.md) |
 | Transport or body read timeout | `timeout` |
 | Other transport failure | `GitHub issue request failed` |
 | Other body read failure | `decode_error` |
@@ -71,16 +71,18 @@ Issue errors omit credentials, response headers, and error response bodies.
 
 ## Implementation and test evidence
 
-The unexported `githubClient` interface in [github_client.go](../../../../internal/command/github_client.go) supports three operations.
+The unexported `githubClient` interface in [run.go](../../../../internal/command/run.go) supports three operations.
 
 - `FetchIssue` fetches a Dashboard issue.
 - `FetchPR` fetches metadata and checks for a linked PR.
-- `FetchPRWithRequiredChecks` also requests whether GitHub requires each check for the PR. The [`pr` command](inspect-pr.md) uses this operation.
+- `FetchPRWithRequiredChecks` also requests whether GitHub requires each check for the PR. The [`pr` command](../command/inspect-pr.md) uses this operation.
 
-`Run` provides a client with a shared HTTP transport for REST and GraphQL.
+`Run` uses [client.go](../../../../internal/github/client.go) for the shared REST and GraphQL transport.
+Both APIs use the response limits and classification in [response.go](../../../../internal/github/response.go).
 
-- [github_issue_test.go](../../../../internal/command/github_issue_test.go) checks credentials, request headers, HTTP errors, redirects, and context behavior.
-- [github_client_test.go](../../../../internal/command/github_client_test.go) checks missing credentials and cancellation during saved login lookup. It also checks that canceled requests discard successful responses.
-- [github_pr_test.go](../../../../internal/command/github_pr_test.go) checks PR transport, including required-check values and invalid API responses.
+- [issue_test.go](../../../../internal/github/issue_test.go) checks credentials, request headers, HTTP errors, redirects, and context behavior.
+- [github_client_test.go](../../../../internal/command/github_client_test.go) checks missing credentials and verifies that canceled requests discard successful responses.
+- [client_test.go](../../../../internal/github/client_test.go) checks cancellation during saved login lookup.
+- [pr_test.go](../../../../internal/github/pr_test.go) checks PR transport, including required-check values and invalid API responses.
 - [inspect_pr_test.go](../../../../internal/command/inspect_pr_test.go) checks the output of the `pr` command across pages and rejects results when the head or base changes.
 - [offline_get_test.go](../../../../internal/command/offline_get_test.go) checks command JSON with offline Issue and PR responses, including an actual CLI run without `gh`.

@@ -2,6 +2,7 @@ package command
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
@@ -13,9 +14,12 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
+	"github.com/gkzz/renodash/internal/github"
+	"github.com/gkzz/renodash/internal/testutil"
 	"github.com/google/go-cmp/cmp"
 )
 
@@ -25,7 +29,7 @@ var order = []int{53, 51, 30, 52}
 
 type offlineHarness struct {
 	calls  string
-	client *githubHTTPClient
+	client githubClient
 }
 
 func newHarness(t *testing.T) offlineHarness {
@@ -35,16 +39,8 @@ func newHarness(t *testing.T) offlineHarness {
 	t.Setenv("OFFLINE_CALLS", calls)
 	t.Setenv("GH_TOKEN", "fixture-token")
 	t.Setenv("GITHUB_TOKEN", "")
-	handler := offlineGitHubHandler(t)
-	client := newGitHubHTTPClient()
-	client.http.Transport = issueRoundTripper(func(req *http.Request) (*http.Response, error) {
-		response := httptest.NewRecorder()
-		if req.Body != nil {
-			defer func() { _ = req.Body.Close() }()
-		}
-		handler.ServeHTTP(response, req)
-		return response.Result(), nil
-	})
+	testutil.RouteGitHubServer(t, serveOfflineGitHub(t))
+	client := github.NewClient(time.Now)
 	return offlineHarness{calls, client}
 }
 
@@ -273,13 +269,13 @@ func serveOfflineGitHub(t *testing.T) *httptest.Server {
 }
 
 func TestRunWithOfflineSharedCredentials(t *testing.T) {
-	routeGitHubServer(t, serveOfflineGitHub(t))
+	testutil.RouteGitHubServer(t, serveOfflineGitHub(t))
 	for _, tc := range []struct{ name, gh, github string }{
 		{"secondary token", " ", " fixture-token "},
 		{"saved login", " ", "\t"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			installFakeGH(t, "auth-token", "fixture-token")
+			testutil.InstallFakeGH(t, "auth-token", "fixture-token")
 			t.Setenv("OFFLINE_MODE", "")
 			t.Setenv("GH_TOKEN", tc.gh)
 			t.Setenv("GITHUB_TOKEN", tc.github)
@@ -295,7 +291,8 @@ func TestRunWithOfflineSharedCredentials(t *testing.T) {
 	}
 }
 
-func TestOfflineCLIFetchesIssueAndPRs(t *testing.T) {
+func buildOfflineCLI(t *testing.T) string {
+	t.Helper()
 	dir := t.TempDir()
 	repo, err := filepath.Abs(root)
 	if err != nil {
@@ -321,7 +318,12 @@ func TestOfflineCLIFetchesIssueAndPRs(t *testing.T) {
 		t.Fatalf("build offline CLI: %v: %s", err, output)
 	}
 
-	server := serveOfflineGitHub(t)
+	return binary
+}
+
+func useOfflineCLIServer(t *testing.T, binary string, server *httptest.Server) {
+	t.Helper()
+	dir := filepath.Dir(binary)
 	cert := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw})
 	certPath := filepath.Join(dir, "issue-cert.pem")
 	if err := os.WriteFile(certPath, cert, 0600); err != nil {
@@ -334,6 +336,12 @@ func TestOfflineCLIFetchesIssueAndPRs(t *testing.T) {
 	t.Setenv("GH_TOKEN", " ")
 	t.Setenv("GITHUB_TOKEN", " fixture-token ")
 
+}
+
+func TestOfflineCLIFetchesIssueAndPRs(t *testing.T) {
+	binary := buildOfflineCLI(t)
+	useOfflineCLIServer(t, binary, serveOfflineGitHub(t))
+
 	cmd := exec.Command(binary, "get", "--with-pr-metadata", "gkzz/renodash#5")
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -341,18 +349,89 @@ func TestOfflineCLIFetchesIssueAndPRs(t *testing.T) {
 	if err != nil || stderr.Len() != 0 {
 		t.Fatalf("offline CLI: %v: %s", err, &stderr)
 	}
-	result := decode(t, output)
-	source := result["source"].(map[string]any)
-	if source["repository"] != "gkzz/renodash" || source["issue_number"] != float64(5) {
-		t.Fatalf("unexpected Issue source: %v", source)
+	var result struct {
+		Source       issueSource `json:"source"`
+		PullRequests []struct {
+			Number int `json:"number"`
+		} `json:"pull_requests"`
 	}
-	prs := result["pull_requests"].([]any)
-	if len(prs) != len(order) {
-		t.Fatalf("got %d PRs, want %d", len(prs), len(order))
+	if err := json.Unmarshal(output, &result); err != nil {
+		t.Fatal(err)
 	}
-	for i, pr := range prs {
-		if got := pr.(map[string]any)["number"]; got != float64(order[i]) {
-			t.Fatalf("PR at index %d: got %v, want %d", i, got, order[i])
+	if result.Source.Repository != "gkzz/renodash" || result.Source.IssueNumber != 5 {
+		t.Fatalf("unexpected issue source: %+v", result.Source)
+	}
+	if len(result.PullRequests) != len(order) {
+		t.Fatalf("got %d PRs, want %d", len(result.PullRequests), len(order))
+	}
+	for i, pr := range result.PullRequests {
+		if pr.Number != order[i] {
+			t.Fatalf("PR at index %d: got %d, want %d", i, pr.Number, order[i])
 		}
+	}
+}
+
+func TestOfflineCLICancelsOnSignal(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Go cannot send an interrupt or SIGTERM to a subprocess on Windows")
+	}
+	binary := buildOfflineCLI(t)
+	for _, signal := range []os.Signal{os.Interrupt, syscall.SIGTERM} {
+		t.Run(signal.String(), func(t *testing.T) {
+			started := make(chan struct{})
+			canceled := make(chan struct{})
+			server := httptest.NewTLSServer(http.HandlerFunc(func(_ http.ResponseWriter, req *http.Request) {
+				close(started)
+				<-req.Context().Done()
+				close(canceled)
+			}))
+			t.Cleanup(server.Close)
+			useOfflineCLIServer(t, binary, server)
+
+			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+			defer cancel()
+			cmd := exec.CommandContext(ctx, binary, "get", "--with-pr-metadata", "--allow-partial", "gkzz/renodash#5")
+			var stdout, stderr bytes.Buffer
+			cmd.Stdout, cmd.Stderr = &stdout, &stderr
+			if err := cmd.Start(); err != nil {
+				t.Fatal(err)
+			}
+			finished := make(chan error, 1)
+			go func() { finished <- cmd.Wait() }()
+			waited := false
+			defer func() {
+				if !waited {
+					cancel()
+					<-finished
+				}
+			}()
+			select {
+			case <-started:
+			case err := <-finished:
+				waited = true
+				t.Fatalf("CLI exited before issuing a request: %v, stderr=%q", err, stderr.String())
+			case <-ctx.Done():
+				t.Fatal("request did not start")
+			}
+			if err := cmd.Process.Signal(signal); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case err := <-finished:
+				waited = true
+				exit, ok := err.(*exec.ExitError)
+				if !ok || exit.ExitCode() != 1 || stdout.Len() != 0 ||
+					stderr.String() != "error: fetch gkzz/renodash#5: context canceled\n" {
+					t.Fatalf("err=%v stdout=%q stderr=%q", err, stdout.String(), stderr.String())
+				}
+			case <-ctx.Done():
+				t.Fatal("CLI did not stop after signal")
+			}
+			select {
+			case <-canceled:
+			case <-ctx.Done():
+				t.Fatal("server did not observe request cancellation")
+			}
+		})
 	}
 }

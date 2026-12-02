@@ -75,7 +75,8 @@ Review each finding before updating dependencies or considering an exception.
 | Path | Responsibility |
 | --- | --- |
 | `main.go` | CLI entry point |
-| `internal/command` | Command arguments, fetching, output, and exit handling |
+| `internal/command` | Command arguments, Dashboard collection, output, and exit handling |
+| `internal/github` | GitHub transport, credentials, error classification, and retries |
 | `internal/dashboard` | Dashboard parsing and research context extraction |
 | `internal/summary` | Offline Actions Summary rendering |
 

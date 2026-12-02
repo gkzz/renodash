@@ -57,8 +57,8 @@ Record `source.fetched_at` in UTC RFC 3339 after the successful request and befo
 
 - Fetch with `GET https://api.github.com/repos/OWNER/REPO/issues/NUMBER`, using the input repository casing and the parsed integer number.
 - Use the [retry rules](retrieval.md#time-limits-and-retries) for Dashboard retrieval.
-- Apply the same HTTP error categories as [PR requests](github_pr.md), with Issue-specific diagnostics for authentication and missing issues.
-- Apply the [request budget and cancellation rules](github_client.md#deadlines-and-cancellation).
+- Apply the same HTTP error categories as [PR requests](../github/pr.md), with Issue-specific diagnostics for authentication and missing issues.
+- Apply the [request budget and cancellation rules](../github/client.md#deadlines-and-cancellation).
 - Read the Dashboard body from GitHub. Read stdin only for target input when `--stdin` is present.
 - Fetch linked PR metadata only when `--with-pr-metadata` is present. See [Linked pull requests](pr.md) for link resolution and response validation.
 
@@ -88,7 +88,7 @@ A failed write can still leave incomplete JSON at the destination.
 
 ### GitHub request errors
 
-See [GitHub client](github_client.md) for HTTP requests, error classification, and diagnostic handling.
+See [GitHub client](../github/client.md) for HTTP requests, error classification, and diagnostic handling.
 
 ### Issue source and timestamps
 
@@ -122,11 +122,13 @@ The following tests are in [get_test.go](../../../../internal/command/get_test.g
 | `TestGetResponseValidationBoundaries` | Missing, null, empty, and malformed timestamps; missing/null bodies; empty query markers and URL user information; failure without stdout |
 | `TestGetStdoutWriteFailure` | Wrapped destination errors, exit diagnostics, and failures before or after partial JSON output |
 | `TestGetTimeoutLeavesStdoutEmpty` | Presence of a request deadline and handling of a timeout error |
+| `TestGetRetriesIssueBeforeWritingJSON` | Issue recovery after a temporary failure and JSON output after success |
+| `TestGetStdinAndPartial`, `TestGetStdinPlainAndFailures` | The 4096-byte stdin boundary and CLI output when Dashboard retrieval fails in partial mode |
 | `TestGetEscapesWarningsBeforeJSON`, `TestGetEscapesNewlineInWarning` | Warning escaping, write order, and original JSON control values |
 | `TestGetWarningWriteFailureLeavesStdoutEmpty` | No stdout output after a warning write failure |
 
 These tests use injected HTTP responses or a fake saved login; they do not establish live GitHub availability.
 The timeout test checks the remaining budget; it does not wait for the 30-second duration.
-Transport and late-response tests are described in [GitHub client](github_client.md).
+Transport and late-response tests are described in [GitHub client](../github/client.md).
 
 These tests provide representative evidence rather than exhaustive coverage of every validation branch.

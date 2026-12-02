@@ -1,7 +1,7 @@
 # GitHub PR transport
 
 Fetch pull request (PR) metadata and all check pages through the GitHub GraphQL API.
-The caller validates PR metadata. See [linked PR validation](pr.md) and [GitHub client behavior](github_client.md).
+The caller validates PR metadata. See [linked PR validation](../command/pr.md) and [GitHub client behavior](client.md).
 
 ## Input and validation
 
@@ -66,12 +66,12 @@ Structured errors never include raw headers, response bodies, or diagnostics.
 
 Select the same check fields as [GitHub CLI v2.97.0](https://github.com/cli/cli/blob/v2.97.0/api/query_builder.go).
 
-Requests inherit the [client deadlines and cancellation rules](github_client.md#deadlines-and-cancellation).
+Requests inherit the [client deadlines and cancellation rules](client.md#deadlines-and-cancellation).
 
 ## Implementation and test evidence
 
-Implementation: [github_pr.go](../../../../internal/command/github_pr.go).
-Tests: [github_pr_test.go](../../../../internal/command/github_pr_test.go).
+Implementation: [pr.go](../../../../internal/github/pr.go).
+Tests: [pr_test.go](../../../../internal/github/pr_test.go).
 
 - `TestHTTPPRPaginationAndArguments` checks query variables, page continuation, and response unwrapping.
 - `TestHTTPPRRejectsIncompleteEvidence`, `TestHTTPPRCommitErrorClassification`, and `TestHTTPPRRejectsMissingCommitOID` check response validation.

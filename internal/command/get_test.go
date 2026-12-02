@@ -11,7 +11,33 @@ import (
 	"time"
 
 	dashpkg "github.com/gkzz/renodash/internal/dashboard"
+	"github.com/gkzz/renodash/internal/github"
 )
+
+func TestGetRetriesIssueBeforeWritingJSON(t *testing.T) {
+	var out, diagnostic bytes.Buffer
+	calls := 0
+	client := fakeGitHubClient{issueFn: func(context.Context, string, int) ([]byte, error) {
+		calls++
+		if out.Len() != 0 {
+			t.Fatal("get wrote output before the issue was retrieved")
+		}
+		if calls == 1 {
+			return nil, &github.RequestError{Code: "http_5xx", Retryable: true}
+		}
+		return []byte(`{"body":"## Open","number":4,"html_url":"https://github.com/Owner/Repo/issues/4","updated_at":"2026-11-03T12:42:39Z"}`), nil
+	}}
+	policy := defaultRetryPolicy(time.Now)
+	policy.Wait = func(context.Context, time.Duration) error { return nil }
+	err := executeGetInput(client, policy, []string{"Owner/Repo#4"}, nil, &out, &diagnostic)
+	if err != nil || calls != 2 || diagnostic.Len() != 0 {
+		t.Fatalf("calls=%d err=%v stderr=%q", calls, err, diagnostic.String())
+	}
+	var result getResult
+	if err := json.Unmarshal(out.Bytes(), &result); err != nil || result.Source.IssueNumber != 4 {
+		t.Fatalf("stdout=%q decode error=%v", out.String(), err)
+	}
+}
 
 // TestGet checks the issue endpoint, JSON output with source metadata, and warnings for unsupported controls.
 func TestGet(t *testing.T) {
@@ -317,7 +343,7 @@ func TestGetStdinAndPartial(t *testing.T) {
 		{"multiple", "gkzz/example#4\ngkzz/example#5", []string{"--stdin"}, false},
 		{"conflict", "gkzz/example#4", []string{"--stdin", "gkzz/example#4"}, false},
 		{"requires metadata", "gkzz/example#4", []string{"--stdin", "--allow-partial"}, false},
-		{"oversized", strings.Repeat("a", 4097), []string{"--stdin"}, false},
+		{"oversized", "gkzz/example#4" + strings.Repeat(" ", 4097-len("gkzz/example#4")), []string{"--stdin"}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			calls := 0
@@ -371,7 +397,7 @@ func TestGetStdinPlainAndFailures(t *testing.T) {
 			client := fakeGitHubClient{issueFn: func(context.Context, string, int) ([]byte, error) {
 				calls++
 				if mode == "dashboard failure" {
-					return nil, errors.New("unavailable")
+					return nil, errors.New("issue not found or inaccessible")
 				}
 				return []byte(`{"body":"## Open","number":4,"html_url":"https://github.com/gkzz/example/issues/4","updated_at":"2026-11-03T12:42:39Z"}`), nil
 			}}
@@ -380,6 +406,10 @@ func TestGetStdinPlainAndFailures(t *testing.T) {
 				args = append(args, "--with-pr-metadata", "--allow-partial")
 			}
 			var input io.Reader = strings.NewReader(" gkzz/example#4\n")
+			if mode == "plain" {
+				const target = "gkzz/example#4"
+				input = strings.NewReader(target + strings.Repeat(" ", 4096-len(target)))
+			}
 			if mode == "read failure" {
 				input = errorReader{}
 			}
@@ -409,6 +439,12 @@ func TestGetStdinPlainAndFailures(t *testing.T) {
 				}
 			} else if code == 0 || out.Len() != 0 {
 				t.Fatalf("code=%d output=%s", code, &out)
+			}
+			if mode == "dashboard failure" {
+				const want = "error: fetch gkzz/example#4: issue not found or inaccessible\n"
+				if code != 1 || calls != 1 || diag.String() != want {
+					t.Fatalf("code=%d calls=%d stderr=%q", code, calls, diag.String())
+				}
 			}
 			if mode == "read failure" && calls != 0 {
 				t.Fatal("requested issue after stdin read error")

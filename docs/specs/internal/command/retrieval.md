@@ -65,7 +65,7 @@ Each error has these fields:
 | `retryable` | Whether the error category allows retries; another attempt is not guaranteed |
 
 Errors do not include raw transport diagnostics.
-See [GitHub PR errors](github_pr.md#structured-pr-errors) for HTTP and GraphQL categories.
+See [GitHub PR errors](../github/pr.md#structured-pr-errors) for HTTP and GraphQL categories.
 
 | Result with `--allow-partial` | JSON | Exit code |
 | --- | --- | --- |
@@ -81,7 +81,10 @@ Without `--allow-partial`, a final PR error stops collection without result JSON
 ## Implementation and test evidence
 
 - Input and output: [get.go](../../../../internal/command/get.go).
-- Collection and retries: [retrieval.go](../../../../internal/command/retrieval.go).
+- Dashboard collection: [retrieval.go](../../../../internal/command/retrieval.go).
+- Request classification and retries: [retry.go](../../../../internal/github/retry.go).
 - Tests: [get_test.go](../../../../internal/command/get_test.go) and [retrieval_test.go](../../../../internal/command/retrieval_test.go).
+- Retry policy tests: [retry_test.go](../../../../internal/github/retry_test.go) checks attempt limits, wait budgets, cancellation, and backoff.
+- Signal handling: `TestOfflineCLICancelsOnSignal` in [offline_get_test.go](../../../../internal/command/offline_get_test.go) sends SIGINT and SIGTERM to a running CLI on Unix.
 
 Offline tests do not verify live GitHub availability or authentication.

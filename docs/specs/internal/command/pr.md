@@ -102,7 +102,7 @@ With no linked PRs, return an empty array.
 
 Fetch by integer number and the Dashboard repository through the injected GitHub client.
 The production client sends an HTTP POST to GitHub GraphQL with a fixed query and typed target variables.
-See [GitHub client](github_client.md) for transport, request budgets, and cancellation.
+See [GitHub client](../github/client.md) for transport, request budgets, and cancellation.
 Each unique PR receives its own request budget while preserving parent cancellation.
 Retry transient fetch errors within the [retrieval limits](retrieval.md).
 By default, stop at the first remaining link, fetch, decoding, or metadata error without result JSON.
@@ -133,22 +133,22 @@ These values alone do not prove that a PR is ready to merge.
 It differs from the PR update time (`updated_at`) and Dashboard fetch time (`source.fetched_at`).
 PR and check data may change during fetching. The timestamp does not prove that every check applies to `head_sha`.
 
-The `checks` array contains the check runs and commit status contexts that `githubHTTPClient.FetchPR` retrieves through the GitHub GraphQL API.
+The `checks` array contains the check runs and commit status contexts that `github.Client.FetchPR` retrieves through the GitHub GraphQL API.
 The client follows pagination for the PR's head commit and normalizes the check objects to the `gh pr view --json` format.
 Check runs include fields such as `name`, `status`, and `conclusion`.
 Commit status contexts include `context` and `state`.
-See the [PR transport specification](github_pr.md) for query fields and pagination.
+See the [PR transport specification](../github/pr.md) for query fields and pagination.
 An empty array means no checks were returned; it does not imply CI success or permission to merge.
 The result reflects the data GitHub GraphQL returns for the requested PR, subject to upstream limits.
 
 See [Dashboard fetching](get.md#output-and-failures) for failure behavior and
-[request budgets](github_client.md#deadlines-and-cancellation) for timeouts.
+[request budgets](../github/client.md#deadlines-and-cancellation) for timeouts.
 The command does not decide merge eligibility or update priority.
 
 ## Implementation and test evidence
 
 Implementation: `linkedPRNumber`, `decodePullRequest`, and `fetchPR` in [pr.go](../../../../internal/command/pr.go).
-Production transport: `githubHTTPClient.FetchPR` in [github_pr.go](../../../../internal/command/github_pr.go).
+Production transport: `github.Client.FetchPR` in [internal/github/pr.go](../../../../internal/github/pr.go).
 
 The following tests are in [pr_test.go](../../../../internal/command/pr_test.go):
 

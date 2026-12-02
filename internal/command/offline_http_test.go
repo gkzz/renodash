@@ -10,13 +10,13 @@ import (
 )
 
 func offlinePR(w http.ResponseWriter, req *http.Request) error {
-	var request graphQLRequest
+	var request fixtureGraphQLRequest
 	if err := json.NewDecoder(req.Body).Decode(&request); err != nil {
 		return err
 	}
 	target := request.Variables
 	if req.Method != http.MethodPost || req.Host != "api.github.com" || req.URL.Path != "/graphql" ||
-		request.Query != prQuery || target.Owner != "gkzz" || target.Repo != "renodash" || target.Cursor != "" {
+		request.Query == "" || target.Owner != "gkzz" || target.Repo != "renodash" || target.Cursor != "" {
 		return fmt.Errorf("unexpected offline GraphQL request")
 	}
 	switch target.Number {

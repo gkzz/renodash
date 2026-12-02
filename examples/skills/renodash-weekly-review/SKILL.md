@@ -95,7 +95,7 @@ A checked approval box does not prove Renovate has acted on the approval or crea
 Use separate evidence to report whether approval is needed or to name a specific CI check and its status.
 Preserve other merge states as observations without assigning an unsupported cause.
 Treat missing or empty checks as unverified CI.
-The [PR collector](https://github.com/gkzz/renodash/blob/main/docs/specs/internal/command/github_pr.md) checks commit identity during retrieval. Report its checks against the fetched `head_sha`.
+The [PR collector](https://github.com/gkzz/renodash/blob/main/docs/specs/internal/github/pr.md) checks commit identity during retrieval. Report its checks against the fetched `head_sha`.
 The current PR head and its checks need current evidence. Keep required-check coverage, branch protection, and merge readiness unverified unless separately established.
 
 When `research` is present, include its package and version information.

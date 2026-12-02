@@ -1,13 +1,11 @@
-package command
+package github
 
 import (
 	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -29,7 +27,7 @@ type graphQLRequest struct {
 	Variables graphQLVariables `json:"variables"`
 }
 
-func (c *githubHTTPClient) fetchPRPage(ctx context.Context, token string, variables graphQLVariables) ([]byte, http.Header, error) {
+func (c *Client) fetchPRPage(ctx context.Context, token string, variables graphQLVariables) ([]byte, http.Header, error) {
 	payload, err := json.Marshal(graphQLRequest{Query: prQuery, Variables: variables})
 	if err != nil {
 		return nil, nil, errors.New("encode GitHub PR request")
@@ -44,64 +42,15 @@ func (c *githubHTTPClient) fetchPRPage(ctx context.Context, token string, variab
 	return c.readResponse(ctx, req, "GitHub PR request failed")
 }
 
-func (c *githubHTTPClient) readResponse(ctx context.Context, req *http.Request, transportError string) ([]byte, http.Header, error) {
-	resp, err := c.http.Do(req)
-	if err != nil {
-		if ctx.Err() != nil {
-			return nil, nil, ctx.Err()
-		}
-		if isRequestTimeout(err) {
-			return nil, nil, &requestError{code: "timeout", retryable: true}
-		}
-		return nil, nil, errors.New(transportError)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	if err := ctx.Err(); err != nil {
-		return nil, nil, err
-	}
-	// Only a 403 without rate-limit headers needs its body to classify the failure.
-	failure := httpFailure(resp.StatusCode, resp.Header, nil, c.now)
-	// The Issues endpoint requires HTTP 200. GraphQL accepts any 2xx.
-	if failure == nil && req.Method == http.MethodGet && resp.StatusCode != http.StatusOK {
-		return nil, nil, &requestError{code: "http_error"}
-	}
-	if failure != nil && failure.code != "permission_denied" {
-		return nil, nil, failure
-	}
-	body, readErr := io.ReadAll(io.LimitReader(resp.Body, maxGitHubResponseBytes+1))
-	if err := ctx.Err(); err != nil {
-		if resp.StatusCode == http.StatusOK && errors.Is(err, context.DeadlineExceeded) {
-			if wait, known := rateLimitWait(resp.Header, c.now()); known {
-				return nil, nil, &requestError{code: "timeout", retryable: true, wait: wait}
-			}
-		}
-		return nil, nil, err
-	}
-	if len(body) > maxGitHubResponseBytes {
-		return nil, nil, &requestError{code: "response_too_large"}
-	}
-	if isRequestTimeout(readErr) {
-		wait, _ := rateLimitWait(resp.Header, c.now())
-		return nil, nil, &requestError{code: "timeout", retryable: true, wait: wait}
-	}
-	if readErr != nil {
-		return nil, nil, &requestError{code: "decode_error"}
-	}
-	if failure != nil {
-		return nil, nil, httpFailure(resp.StatusCode, resp.Header, body, c.now)
-	}
-	return body, resp.Header, nil
-}
-
-func (c *githubHTTPClient) FetchPR(ctx context.Context, repo string, number int) ([]byte, error) {
+func (c *Client) FetchPR(ctx context.Context, repo string, number int) ([]byte, error) {
 	return c.fetchPR(ctx, repo, number, false)
 }
 
-func (c *githubHTTPClient) FetchPRWithRequiredChecks(ctx context.Context, repo string, number int) ([]byte, error) {
+func (c *Client) FetchPRWithRequiredChecks(ctx context.Context, repo string, number int) ([]byte, error) {
 	return c.fetchPR(ctx, repo, number, true)
 }
 
-func (c *githubHTTPClient) fetchPR(ctx context.Context, repo string, number int, includeRequired bool) ([]byte, error) {
+func (c *Client) fetchPR(ctx context.Context, repo string, number int, includeRequired bool) ([]byte, error) {
 	token, err := c.credentials(ctx)
 	if err != nil {
 		return nil, err
@@ -130,7 +79,7 @@ func (c *githubHTTPClient) fetchPR(ctx context.Context, repo string, number int,
 			} `json:"data"`
 		}
 		if err := json.Unmarshal(body, &response); err != nil {
-			return nil, &requestError{code: "decode_error"}
+			return nil, &RequestError{Code: "decode_error"}
 		}
 		if len(response.Errors) > 0 {
 			code := "graphql_error"
@@ -138,10 +87,10 @@ func (c *githubHTTPClient) fetchPR(ctx context.Context, repo string, number int,
 				code = "rate_limit"
 			}
 			wait, known := rateLimitWait(header, c.now())
-			return nil, &requestError{code: code, retryable: code == "rate_limit" && known, wait: wait}
+			return nil, &RequestError{Code: code, Retryable: code == "rate_limit" && known, Wait: wait}
 		}
 		if response.Data.Repository == nil || response.Data.Repository.PullRequest == nil {
-			return nil, &requestError{code: "not_found_or_inaccessible"}
+			return nil, &RequestError{Code: "not_found_or_inaccessible"}
 		}
 		pr := response.Data.Repository.PullRequest
 		var commits struct {
@@ -162,45 +111,45 @@ func (c *githubHTTPClient) fetchPR(ctx context.Context, repo string, number int,
 		}
 		commitData, ok := pr["commits"]
 		if !ok {
-			return nil, &requestError{code: "invalid_metadata"}
+			return nil, &RequestError{Code: "invalid_metadata"}
 		}
 		if err := json.Unmarshal(commitData, &commits); err != nil {
-			return nil, &requestError{code: "decode_error"}
+			return nil, &RequestError{Code: "decode_error"}
 		}
 		if len(commits.Nodes) != 1 || commits.Nodes[0].Commit.OID == "" {
-			return nil, &requestError{code: "invalid_metadata"}
+			return nil, &RequestError{Code: "invalid_metadata"}
 		}
 		if includeRequired {
 			var pageBase string
 			if err := json.Unmarshal(pr["baseRefName"], &pageBase); err != nil || pageBase == "" {
-				return nil, &requestError{code: "invalid_metadata"}
+				return nil, &RequestError{Code: "invalid_metadata"}
 			}
 			if first != nil && pageBase != baseRef {
-				return nil, &requestError{code: "base_changed"}
+				return nil, &RequestError{Code: "base_changed"}
 			}
 			baseRef = pageBase
 		}
 		if first == nil {
 			first = pr
 		} else if !bytes.Equal(first["headRefOid"], pr["headRefOid"]) {
-			return nil, &requestError{code: "head_changed"}
+			return nil, &RequestError{Code: "head_changed"}
 		}
 		if cursor != "" && commits.Nodes[0].Commit.Rollup == nil {
-			return nil, &requestError{code: "invalid_pagination"}
+			return nil, &RequestError{Code: "invalid_pagination"}
 		}
 		more, next := false, ""
 		for _, node := range commits.Nodes {
 			var head string
 			if err := json.Unmarshal(pr["headRefOid"], &head); err != nil || node.Commit.OID != head {
-				return nil, &requestError{code: "head_changed"}
+				return nil, &RequestError{Code: "head_changed"}
 			}
 			if node.Commit.Rollup != nil {
 				c := node.Commit.Rollup.Contexts
 				if c.PageInfo == nil || c.PageInfo.HasNextPage == nil {
-					return nil, &requestError{code: "invalid_pagination"}
+					return nil, &RequestError{Code: "invalid_pagination"}
 				}
 				if c.Nodes == nil {
-					return nil, &requestError{code: "invalid_metadata"}
+					return nil, &RequestError{Code: "invalid_metadata"}
 				}
 				checks = append(checks, c.Nodes...)
 				more, next = *c.PageInfo.HasNextPage, c.PageInfo.EndCursor
@@ -210,7 +159,7 @@ func (c *githubHTTPClient) fetchPR(ctx context.Context, repo string, number int,
 			break
 		}
 		if next == "" || seen[next] {
-			return nil, &requestError{code: "invalid_pagination"}
+			return nil, &RequestError{Code: "invalid_pagination"}
 		}
 		seen[next] = true
 		cursor = next
@@ -247,7 +196,7 @@ func normalizeChecks(nodes []json.RawMessage, includeRequired bool) ([]json.RawM
 			}
 		}
 		if err := json.Unmarshal(node, &c); err != nil {
-			return nil, &requestError{code: "decode_error"}
+			return nil, &RequestError{Code: "decode_error"}
 		}
 		var check map[string]any
 		switch c.Type {
@@ -256,11 +205,11 @@ func normalizeChecks(nodes []json.RawMessage, includeRequired bool) ([]json.RawM
 		case "StatusContext":
 			check = map[string]any{"__typename": c.Type, "context": c.Context, "state": c.State, "targetUrl": c.TargetURL, "startedAt": c.CreatedAt}
 		default:
-			return nil, &requestError{code: "invalid_metadata"}
+			return nil, &RequestError{Code: "invalid_metadata"}
 		}
 		if includeRequired {
 			if c.IsRequired == nil {
-				return nil, &requestError{code: "invalid_metadata"}
+				return nil, &RequestError{Code: "invalid_metadata"}
 			}
 			check["isRequired"] = *c.IsRequired
 		}
@@ -271,69 +220,4 @@ func normalizeChecks(nodes []json.RawMessage, includeRequired bool) ([]json.RawM
 		checks = append(checks, data)
 	}
 	return checks, nil
-}
-
-func httpFailure(status int, header http.Header, body []byte, now func() time.Time) *requestError {
-	if status >= 200 && status < 300 {
-		return nil
-	}
-	if status == 401 {
-		return &requestError{code: "authentication"}
-	}
-	if status == 429 || status == 403 && (header.Get("Retry-After") != "" || header.Get("X-RateLimit-Remaining") == "0" || structuredRateLimit(body)) {
-		wait, known := rateLimitWait(header, now())
-		return &requestError{code: "rate_limit", retryable: known, wait: wait}
-	}
-	if status == 403 {
-		return &requestError{code: "permission_denied"}
-	}
-	if status == 404 {
-		return &requestError{code: "not_found_or_inaccessible"}
-	}
-	if status >= 500 {
-		return &requestError{code: "http_5xx", retryable: true}
-	}
-	return &requestError{code: "http_error"}
-}
-
-// Inspect structured API errors. Messages are
-// used for classification only and must not be included in returned errors.
-func structuredRateLimit(body []byte) bool {
-	var response struct {
-		Message string `json:"message"`
-		Errors  []struct {
-			Type    string `json:"type"`
-			Message string `json:"message"`
-		} `json:"errors"`
-	}
-	if json.Unmarshal(body, &response) != nil {
-		return false
-	}
-	if strings.Contains(strings.ToLower(response.Message), "secondary rate limit") {
-		return true
-	}
-	for _, e := range response.Errors {
-		if e.Type == "RATE_LIMITED" || strings.Contains(strings.ToLower(e.Message), "secondary rate limit") {
-			return true
-		}
-	}
-	return false
-}
-
-func rateLimitWait(header http.Header, now time.Time) (time.Duration, bool) {
-	if value := header.Get("Retry-After"); value != "" {
-		if seconds, err := strconv.ParseInt(value, 10, 32); err == nil && seconds >= 0 {
-			return time.Duration(seconds) * time.Second, true
-		}
-		if date, err := http.ParseTime(value); err == nil {
-			return max(0, date.Sub(now)), true
-		}
-		return 0, false
-	}
-	if header.Get("X-RateLimit-Remaining") == "0" {
-		if seconds, err := strconv.ParseInt(header.Get("X-RateLimit-Reset"), 10, 64); err == nil {
-			return max(0, time.Unix(seconds, 0).Sub(now)), true
-		}
-	}
-	return 0, false
 }
