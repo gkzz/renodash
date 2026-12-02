@@ -125,7 +125,7 @@ func TestHTTPPRRetriesFromFirstPage(t *testing.T) {
 	failed := "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 80\r\n\r\ntruncated"
 	client, calls := prTestClient(t, first, failed, first, last)
 	waits := 0
-	policy := retryPolicy{
+	policy := retryPolicy{now: time.Now,
 		delay: func(int) time.Duration { return 0 },
 		wait: func(context.Context, time.Duration) error {
 			waits++
@@ -306,7 +306,7 @@ func TestHTTPPRForbiddenPartialCollection(t *testing.T) {
 				}
 				return []byte(`{"number":` + strconv.Itoa(n) + `,"url":"https://github.com/owner/repo/pull/` + strconv.Itoa(n) + `","state":"OPEN","headRefOid":"a","updatedAt":"time"}`), nil
 			}}
-			prs, r, err := collectPullRequests(context.Background(), collector, "owner/repo", []dashpkg.Item{{PRLink: "pull/1"}, {PRLink: "pull/2"}, {PRLink: "pull/3"}}, true, defaultRetryPolicy())
+			prs, r, err := collectPullRequests(context.Background(), collector, "owner/repo", []dashpkg.Item{{PRLink: "pull/1"}, {PRLink: "pull/2"}, {PRLink: "pull/3"}}, true, defaultRetryPolicy(time.Now))
 			if err != nil || len(prs) != tc.wantPRs || prs[0].Number != 1 || calls != tc.wantCalls || r.Status != "partial" || len(r.Errors) != tc.wantErrors {
 				t.Fatalf("prs=%+v retrieval=%+v calls=%d err=%v", prs, r, calls, err)
 			}
@@ -402,7 +402,7 @@ func TestHTTPPRRejectsMissingCommitOID(t *testing.T) {
 }
 
 func TestStructuredHTTPFailures(t *testing.T) {
-	now := time.Now()
+	now := time.Date(2026, 11, 4, 0, 0, 0, 0, time.UTC)
 	for _, tc := range []struct {
 		status  int
 		headers string
@@ -421,7 +421,7 @@ func TestStructuredHTTPFailures(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			failure := httpFailure(resp.StatusCode, resp.Header, body)
+			failure := httpFailure(resp.StatusCode, resp.Header, body, func() time.Time { return now })
 			if tc.code == "" {
 				if failure != nil {
 					t.Fatal(failure)
@@ -435,7 +435,7 @@ func TestStructuredHTTPFailures(t *testing.T) {
 		})
 	}
 	h := http.Header{"Retry-After": []string{now.Add(10 * time.Second).UTC().Format(http.TimeFormat)}}
-	if wait, ok := rateLimitWait(h, now); !ok || wait < 9*time.Second || wait > 10*time.Second {
+	if wait, ok := rateLimitWait(h, now); !ok || wait != 10*time.Second {
 		t.Fatalf("wait=%s ok=%t", wait, ok)
 	}
 }
@@ -528,7 +528,7 @@ func TestHTTPPRBodyTimeoutHonorsRetryAfter(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 		defer cancel()
 		var waits []time.Duration
-		policy := retryPolicy{
+		policy := retryPolicy{now: time.Now,
 			delay: func(int) time.Duration { return time.Second },
 			wait: func(_ context.Context, delay time.Duration) error {
 				waits = append(waits, delay)
@@ -585,7 +585,7 @@ func TestHTTPPRPartialAfterBodyTimeout(t *testing.T) {
 				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 				defer cancel()
 				_, got, err := collectPullRequests(ctx, client, "Owner/Repo",
-					[]dashpkg.Item{{PRLink: "pull/4"}, {PRLink: "pull/5"}}, true, defaultRetryPolicy())
+					[]dashpkg.Item{{PRLink: "pull/4"}, {PRLink: "pull/5"}}, true, defaultRetryPolicy(time.Now))
 				wantSecond := retrievalError{Resource: "pull_request", Repository: "Owner/Repo", Number: 5, Code: "not_found_or_inaccessible", Attempts: 1}
 				wantCalls := make([]int, tc.attempts)
 				for i := range wantCalls {
@@ -701,7 +701,7 @@ func TestHTTPPRCancellationOverTLS(t *testing.T) {
 			done := make(chan result, 1)
 			go func() {
 				prs, _, err := collectPullRequests(ctx, client, "Owner/Repo",
-					[]dashpkg.Item{{PRLink: "pull/4"}, {PRLink: "pull/5"}}, true, defaultRetryPolicy())
+					[]dashpkg.Item{{PRLink: "pull/4"}, {PRLink: "pull/5"}}, true, defaultRetryPolicy(time.Now))
 				done <- result{prs, err}
 			}()
 			select {
@@ -732,7 +732,7 @@ func TestHTTPPRPartialStopsAfterExhaustedRateLimit(t *testing.T) {
 	limited := "HTTP/1.1 429 Too Many Requests\r\nRetry-After: 5\r\nContent-Length: 100\r\n\r\ntruncated"
 	client, calls := prTestClient(t, success, limited, limited, limited)
 	var waits []time.Duration
-	policy := retryPolicy{
+	policy := retryPolicy{now: time.Now,
 		delay: func(int) time.Duration { return 0 },
 		wait: func(_ context.Context, duration time.Duration) error {
 			waits = append(waits, duration)

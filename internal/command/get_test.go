@@ -16,9 +16,7 @@ import (
 // TestGet checks the issue endpoint, JSON output with source metadata, and warnings for unsupported controls.
 func TestGet(t *testing.T) {
 	client := fakeGitHubClient{}
-	oldNow := getNow
-	t.Cleanup(func() { getNow = oldNow })
-	getNow = func() time.Time { return time.Date(2026, 11, 4, 1, 2, 3, 0, time.FixedZone("JST", 9*3600)) }
+	now := func() time.Time { return time.Date(2026, 11, 4, 1, 2, 3, 0, time.FixedZone("JST", 9*3600)) }
 	client.issueFn = func(_ context.Context, repo string, number int) ([]byte, error) {
 		if repo != "gkzz/example" || number != 4 {
 			t.Fatalf("repo=%q number=%d", repo, number)
@@ -26,7 +24,7 @@ func TestGet(t *testing.T) {
 		return []byte(`{"body":"## Open\n- [ ] <!-- rebase-branch=renovate/a --> [Update a](../pull/33)\n- [ ] <!-- future --> Unknown\n","number":4,"html_url":"https://github.com/gkzz/example/issues/4","updated_at":"2026-11-03T12:42:39Z"}`), nil
 	}
 	var out, diagnostic bytes.Buffer
-	if code := runWithClient(client, []string{"get", "gkzz/example#4"}, strings.NewReader(""), &out, &diagnostic); code != 0 {
+	if code := runWithClock(client, now, []string{"get", "gkzz/example#4"}, strings.NewReader(""), &out, &diagnostic); code != 0 {
 		t.Fatalf("code=%d stderr=%q", code, diagnostic.String())
 	}
 	for _, want := range []string{`"repository": "gkzz/example"`, `"issue_number": 4`, `"fetched_at": "2026-11-03T16:02:03Z"`, `"issue_updated_at": "2026-11-03T12:42:39Z"`, `"pr_link": "../pull/33"`, `"bulk_actions": []`, `"unknown_controls": [`} {

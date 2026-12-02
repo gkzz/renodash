@@ -17,7 +17,7 @@ import (
 
 const inspectPRUsage = "renodash pr OWNER/REPO#PR_NUMBER | https://github.com/OWNER/REPO/pull/PR_NUMBER"
 
-func executeInspectPR(client githubClient, args []string, stdout io.Writer) error {
+func executeInspectPR(client githubClient, now func() time.Time, args []string, stdout io.Writer) error {
 	args, err := parseReferenceFlags(commandFlags("pr"), args)
 	if errors.Is(err, flag.ErrHelp) {
 		_, err := fmt.Fprintln(stdout, "Usage: "+inspectPRUsage)
@@ -46,7 +46,7 @@ func executeInspectPR(client githubClient, args []string, stdout io.Writer) erro
 	if err != nil {
 		return fmt.Errorf("fetch PR %s#%d: %w", repo, number, err)
 	}
-	pr, err := decodePullRequest(data, repo, number, time.Now().UTC().Format(time.RFC3339))
+	pr, err := decodePullRequest(data, repo, number, now().UTC().Format(time.RFC3339))
 	if err != nil {
 		return err
 	}

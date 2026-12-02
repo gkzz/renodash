@@ -60,14 +60,14 @@ func (c *githubHTTPClient) readResponse(ctx context.Context, req *http.Request, 
 		return nil, nil, err
 	}
 	// Only a 403 without rate-limit headers needs its body to classify the failure.
-	failure := httpFailure(resp.StatusCode, resp.Header, nil)
+	failure := httpFailure(resp.StatusCode, resp.Header, nil, c.now)
 	if failure != nil && failure.code != "permission_denied" {
 		return nil, nil, failure
 	}
 	body, readErr := readGitHubResponse(resp.Body)
 	if err := ctx.Err(); err != nil {
 		if resp.StatusCode == http.StatusOK && errors.Is(err, context.DeadlineExceeded) {
-			if wait, known := rateLimitWait(resp.Header, time.Now()); known {
+			if wait, known := rateLimitWait(resp.Header, c.now()); known {
 				return nil, nil, &requestError{code: "timeout", retryable: true, wait: wait}
 			}
 		}
@@ -77,7 +77,7 @@ func (c *githubHTTPClient) readResponse(ctx context.Context, req *http.Request, 
 		return nil, nil, readErr
 	}
 	if failure != nil {
-		return nil, nil, httpFailure(resp.StatusCode, resp.Header, body)
+		return nil, nil, httpFailure(resp.StatusCode, resp.Header, body, c.now)
 	}
 	return body, resp.Header, nil
 }
@@ -126,7 +126,7 @@ func (c *githubHTTPClient) fetchPR(ctx context.Context, repo string, number int,
 			if structuredRateLimit(body) {
 				code = "rate_limit"
 			}
-			wait, known := rateLimitWait(header, time.Now())
+			wait, known := rateLimitWait(header, c.now())
 			return nil, &requestError{code: code, retryable: code == "rate_limit" && known, wait: wait}
 		}
 		if response.Data.Repository == nil || response.Data.Repository.PullRequest == nil {
@@ -262,7 +262,7 @@ func normalizeChecks(nodes []json.RawMessage, includeRequired bool) ([]json.RawM
 	return checks, nil
 }
 
-func httpFailure(status int, header http.Header, body []byte) *requestError {
+func httpFailure(status int, header http.Header, body []byte, now func() time.Time) *requestError {
 	if status >= 200 && status < 300 {
 		return nil
 	}
@@ -270,7 +270,7 @@ func httpFailure(status int, header http.Header, body []byte) *requestError {
 		return &requestError{code: "authentication"}
 	}
 	if status == 429 || status == 403 && (header.Get("Retry-After") != "" || header.Get("X-RateLimit-Remaining") == "0" || structuredRateLimit(body)) {
-		wait, known := rateLimitWait(header, time.Now())
+		wait, known := rateLimitWait(header, now())
 		return &requestError{code: "rate_limit", retryable: known, wait: wait}
 	}
 	if status == 403 {

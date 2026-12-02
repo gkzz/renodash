@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestInspectPRCommand(t *testing.T) {
+	now := func() time.Time { return time.Date(2026, 11, 4, 1, 2, 3, 0, time.FixedZone("JST", 9*3600)) }
 	for _, ref := range []string{
 		"Owner/Repo#4",
 		"https://github.com/Owner/Repo/pull/4",
@@ -18,13 +20,14 @@ func TestInspectPRCommand(t *testing.T) {
 			last := graphPage("abc", "abc", "", false, `[{"__typename":"StatusContext","context":"external","isRequired":false}]`)
 			client, calls := prTestClient(t, first, last)
 			var out, diagnostic bytes.Buffer
-			if code := runWithClient(client, []string{"pr", ref}, failingIO{}, &out, &diagnostic); code != 0 {
+			if code := runWithClock(client, now, []string{"pr", ref}, failingIO{}, &out, &diagnostic); code != 0 {
 				t.Fatalf("code=%d stderr=%q", code, diagnostic.String())
 			}
 			var result struct {
-				HeadSHA  string `json:"head_sha"`
-				Coverage string `json:"required_check_coverage"`
-				Checks   []struct {
+				FetchedAt string `json:"fetched_at"`
+				HeadSHA   string `json:"head_sha"`
+				Coverage  string `json:"required_check_coverage"`
+				Checks    []struct {
 					Required   json.RawMessage `json:"isRequired"`
 					DetailsURL string          `json:"detailsUrl"`
 				}
@@ -32,7 +35,7 @@ func TestInspectPRCommand(t *testing.T) {
 			if err := json.Unmarshal(out.Bytes(), &result); err != nil {
 				t.Fatal(err)
 			}
-			if result.HeadSHA != "abc" || result.Coverage != "unknown" || len(result.Checks) != 2 ||
+			if result.FetchedAt != "2026-11-03T16:02:03Z" || result.HeadSHA != "abc" || result.Coverage != "unknown" || len(result.Checks) != 2 ||
 				string(result.Checks[0].Required) != "true" || string(result.Checks[1].Required) != "false" ||
 				!strings.Contains(result.Checks[0].DetailsURL, "/actions/runs/123") {
 				t.Fatalf("unexpected result: %s", out.String())

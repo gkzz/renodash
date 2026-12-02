@@ -40,14 +40,13 @@ type githubIssue struct {
 	UpdatedAt string  `json:"updated_at"`
 }
 
-var getNow = time.Now
 var parseGetDashboard = dashpkg.Parse
 
 func executeGet(client githubClient, args []string, stdout, stderr io.Writer) error {
-	return executeGetInput(client, args, strings.NewReader(""), stdout, stderr)
+	return executeGetInput(client, time.Now, args, strings.NewReader(""), stdout, stderr)
 }
 
-func executeGetInput(client githubClient, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
+func executeGetInput(client githubClient, now func() time.Time, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	flags := commandFlags("get")
 	var withPR, allowPartial, fromStdin bool
 	flags.BoolVar(&withPR, "with-pr-metadata", false, "fetch linked PR metadata")
@@ -89,14 +88,14 @@ func executeGetInput(client githubClient, args []string, stdin io.Reader, stdout
 	defer stop()
 	ctx, cancel := context.WithTimeout(signals, 5*time.Minute)
 	defer cancel()
-	policy := defaultRetryPolicy()
+	policy := defaultRetryPolicy(now)
 	data, _, err := retryRequest(ctx, policy, func(ctx context.Context) ([]byte, error) {
 		return fetchIssue(ctx, client, repo, number)
 	})
 	if err != nil {
 		return fmt.Errorf("fetch %s: %w", args[0], err)
 	}
-	fetchedAt := getNow().UTC().Format(time.RFC3339)
+	fetchedAt := now().UTC().Format(time.RFC3339)
 	var issue githubIssue
 	if err := json.Unmarshal(data, &issue); err != nil {
 		return fmt.Errorf("decode GitHub issue JSON: %w", err)

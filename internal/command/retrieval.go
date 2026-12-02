@@ -56,12 +56,13 @@ func requestFailure(err error) (string, bool, time.Duration) {
 }
 
 type retryPolicy struct {
+	now   func() time.Time
 	wait  func(context.Context, time.Duration) error
 	delay func(int) time.Duration
 }
 
-func defaultRetryPolicy() retryPolicy {
-	return retryPolicy{wait: waitForRetry, delay: func(attempt int) time.Duration {
+func defaultRetryPolicy(now func() time.Time) retryPolicy {
+	return retryPolicy{now: now, wait: waitForRetry, delay: func(attempt int) time.Duration {
 		ceiling := time.Second * time.Duration(1<<(attempt-1))
 		return ceiling/2 + time.Duration(rand.Int64N(int64(ceiling/2)+1))
 	}}
@@ -163,7 +164,7 @@ func collectPullRequests(ctx context.Context, client githubClient, repo string, 
 			}
 			continue
 		}
-		pr, err := decodePullRequest(data, repo, number, time.Now().UTC().Format(time.RFC3339))
+		pr, err := decodePullRequest(data, repo, number, policy.now().UTC().Format(time.RFC3339))
 		if err != nil {
 			if !partial {
 				return nil, retrieval, err
