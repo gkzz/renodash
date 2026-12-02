@@ -175,7 +175,8 @@ renodash source. It runs only on pull requests when opened,
 synchronized, reopened, or marked ready for review. It ignores only issue template
 changes and `.github/pull_request_template.md`.
 
-The workflow installs the CLI and checks `parse` and the `get` error for missing credentials.
+The workflow uses the same mise-locked Go version as the test workflow.
+It installs the CLI and checks `parse` and the `get` error for missing credentials.
 [Offline command tests](../testdata/pr-metadata/README.md#run-locally) serve Issue and linked PR fixtures over HTTP.
 The workflow uses fixture tokens only. Checkout does not persist credentials,
 and the workflow declares `permissions: {}`.
