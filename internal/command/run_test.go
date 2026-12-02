@@ -43,3 +43,28 @@ func TestHelp(t *testing.T) {
 		}
 	}
 }
+
+func TestReferenceCommandFlags(t *testing.T) {
+	for _, command := range []string{"get", "pr"} {
+		t.Run(command, func(t *testing.T) {
+			for _, tc := range []struct {
+				args []string
+				code int
+				want string
+			}{
+				{[]string{"--help", "invalid"}, 0, "Usage:"},
+				{[]string{"invalid", "-h"}, 0, "Usage:"},
+				{[]string{"invalid", "--unknown"}, 1, "flag provided but not defined: -unknown"},
+				{[]string{"--unknown", "--help"}, 1, "flag provided but not defined: -unknown"},
+				{[]string{"--", "--help"}, 1, "invalid"},
+			} {
+				var out, diagnostic bytes.Buffer
+				code := runWithClient(fakeGitHubClient{}, append([]string{command}, tc.args...), nil, &out, &diagnostic)
+				got := out.String() + diagnostic.String()
+				if code != tc.code || !strings.Contains(got, tc.want) {
+					t.Errorf("args=%v code=%d output=%q", tc.args, code, got)
+				}
+			}
+		})
+	}
+}

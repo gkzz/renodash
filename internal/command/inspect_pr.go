@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"net/url"
@@ -17,8 +18,12 @@ import (
 const inspectPRUsage = "renodash pr OWNER/REPO#PR_NUMBER | https://github.com/OWNER/REPO/pull/PR_NUMBER"
 
 func executeInspectPR(client githubClient, args []string, stdout io.Writer) error {
-	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
+	args, err := parseReferenceFlags(commandFlags("pr"), args)
+	if errors.Is(err, flag.ErrHelp) {
 		_, err := fmt.Fprintln(stdout, "Usage: "+inspectPRUsage)
+		return err
+	}
+	if err != nil {
 		return err
 	}
 	if len(args) != 1 {

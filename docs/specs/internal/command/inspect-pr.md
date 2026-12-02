@@ -5,6 +5,8 @@ You can run it without a Renovate Dependency Dashboard.
 
 ## Input and validation
 
+See [dispatch and help](run.md#dispatch-and-help) for flag rules.
+
 Pass one reference in the form `OWNER/REPO#PR_NUMBER` or `https://github.com/OWNER/REPO/pull/PR_NUMBER`.
 Use a positive pull request number. GitHub.com is the only supported host.
 The largest PR number the GitHub GraphQL API accepts is 2,147,483,647, the limit of its signed 32-bit `Int` type.

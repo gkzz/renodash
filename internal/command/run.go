@@ -2,8 +2,10 @@ package command
 
 import (
 	"errors"
+	"flag"
 	"fmt"
 	"io"
+	"strings"
 )
 
 func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
@@ -47,4 +49,29 @@ func execute(client githubClient, args []string, stdin io.Reader, stdout, stderr
 		return fmt.Errorf("unknown subcommand: %s", args[0])
 	}
 	return executeParse(args[1:], stdin, stdout, stderr)
+}
+
+func commandFlags(name string) *flag.FlagSet {
+	flags := flag.NewFlagSet(name, flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	flags.Usage = func() {}
+	return flags
+}
+
+// Reference commands only register boolean flags. Keep their existing support
+// for options after a positional reference.
+func parseReferenceFlags(flags *flag.FlagSet, args []string) ([]string, error) {
+	var options, positional []string
+	for i, arg := range args {
+		if arg == "--" {
+			positional = append(positional, args[i+1:]...)
+			break
+		}
+		if arg != "-" && strings.HasPrefix(arg, "-") {
+			options = append(options, arg)
+		} else {
+			positional = append(positional, arg)
+		}
+	}
+	return positional, flags.Parse(options)
 }

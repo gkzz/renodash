@@ -21,7 +21,7 @@ For `--stdin`:
 
 - Accept one `OWNER/REPO#ISSUE_NUMBER` positional target, or read one target with `--stdin`.
 - See [Retries and partial results](retrieval.md) for partial results, retries, and the command timeout.
-- Recognize `get --help` and `get -h` when the help option is the only argument. Print help to stdout without fetching.
+- Parse options before or after the target. See [dispatch and help](run.md#dispatch-and-help).
 - Check the reference before looking up credentials or sending requests.
 
 ### Response validation

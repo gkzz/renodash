@@ -245,6 +245,9 @@ See [output conventions](specs/internal/dashboard/dashboard.md#output-convention
 
 Do not use output from a failed command for research. Resolve the error reported on standard error, then rerun the command. Saved Markdown can be parsed again with `parse`.
 
+For `get` and `pr`, pass `--help` before or after the target to print usage without fetching.
+Use `--` to end flag processing. Unknown flags cause an error.
+
 Command help is also available:
 
 ```sh

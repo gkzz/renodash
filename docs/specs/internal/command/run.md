@@ -24,7 +24,10 @@ Command and option names are case-sensitive.
 | Any other first argument | Fail with `unknown subcommand: <first argument>` |
 
 Top-level help requires exactly one argument. For example, `--help extra` fails as an unknown subcommand.
-`get` help also requires a lone help argument after the subcommand; see its specification.
+For `get` and `pr`, flags may appear before or after a reference.
+A `--` ends flag processing. Unknown flags and invalid flag values cause a flag error.
+An encountered `--help` or `-h` prints usage before reference validation, even with other arguments.
+A flag error before help takes precedence.
 Successful help writes no diagnostics and does not parse Markdown or fetch data.
 A help output write error causes failure through the normal error path.
 
