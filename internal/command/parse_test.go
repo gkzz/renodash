@@ -41,7 +41,7 @@ func TestEmptyDashboard(t *testing.T) {
 }
 
 func TestUnknownControls(t *testing.T) {
-	input := "## Pending Approval\n- [x] <!-- approve-branch=renovate/a --> Update a\n- [ ] <!-- retry-branch=renovate/example --> Retry\n- [ ] <!-- future --> Future\n"
+	input := "## Pending Approval\n- [x] <!-- approve-branch=renovate/a --> Update a\n- [ ] <!-- retry-branch=renovate/example --> Retry\n- [ ] <!-- future\x1b[31m --> Future\n"
 	var out, diagnostic bytes.Buffer
 	code := Run([]string{"parse"}, strings.NewReader(input), &out, &diagnostic)
 	const want = `{
@@ -57,11 +57,11 @@ func TestUnknownControls(t *testing.T) {
   "bulk_actions": [],
   "unknown_controls": [
     "retry-branch=renovate/example",
-    "future"
+    "future\u001b[31m"
   ]
 }
 `
-	const warnings = "warning: unsupported Renovate control: retry-branch=renovate/example\nwarning: unsupported Renovate control: future\n"
+	const warnings = "warning: unsupported Renovate control: \"retry-branch=renovate/example\"\nwarning: unsupported Renovate control: \"future\\x1b[31m\"\n"
 	if code != 0 || out.String() != want || diagnostic.String() != warnings {
 		t.Fatalf("code=%d stdout=%q stderr=%q", code, out.String(), diagnostic.String())
 	}

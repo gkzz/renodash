@@ -43,15 +43,13 @@ After successful argument validation, read Markdown from stdin using the Dashboa
 Do not invoke GitHub commands or add a `source` field.
 An empty input succeeds with empty `items`, `bulk_actions`, and `unknown_controls` arrays.
 
-Write one warning per unknown control to stderr, in collection order, before writing JSON:
+Write one warning per unknown control to stderr, in collection order, before writing JSON.
+Use the [same quoted format as get](get.md#output-and-failures):
 
 ```text
-warning: unsupported Renovate control: <control>
+warning: unsupported Renovate control: "<control>"
 ```
 
-For `parse`, substitute the control directly using Go `%s`, without quotes or escaping.
-Embedded newlines or terminal control characters remain literal in the diagnostic.
-By comparison, `get` uses Go `%q` to quote and escape the control; see [fetching diagnostics](get.md#output-and-failures).
 Warnings alone do not cause failure.
 Unknown controls are stored in `Dashboard.UnknownControls` after the parser trims leading and trailing whitespace.
 The stored values do not necessarily match the original comment text.

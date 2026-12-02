@@ -240,7 +240,7 @@ See [output conventions](specs/internal/dashboard/dashboard.md#output-convention
 | `renodash` is not found | Check that the installation directory is on your `PATH`. |
 | `get` fails to fetch the issue | Check the issue reference and the selected token’s read permissions. For a saved login, run `gh auth status`. |
 | `items` is empty | Check whether the Dashboard has candidates in a [supported section](specs/internal/dashboard/dashboard.md#supported-controls-and-sections). |
-| An unsupported-control warning appears | Inspect `unknown_controls` and the original body. Do not treat an unknown control as a supported action. |
+| An unsupported-control warning appears | Warnings quote and escape the control. Inspect `unknown_controls` and the original body. Do not treat an unknown control as a supported action. |
 | Expected `research` is missing | Check `renodash version` and the [supported title formats](specs/internal/dashboard/research.md). |
 
 Do not use output from a failed command for research. Resolve the error reported on standard error, then rerun the command. Saved Markdown can be parsed again with `parse`.

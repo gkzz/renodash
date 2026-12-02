@@ -31,7 +31,7 @@ func executeParse(args []string, stdin io.Reader, stdout, stderr io.Writer) erro
 		return err
 	}
 	for _, control := range dashboard.UnknownControls {
-		if _, err := fmt.Fprintf(stderr, "warning: unsupported Renovate control: %s\n", control); err != nil {
+		if _, err := fmt.Fprintf(stderr, "warning: unsupported Renovate control: %q\n", control); err != nil {
 			return fmt.Errorf("write warning: %w", err)
 		}
 	}
