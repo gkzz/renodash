@@ -28,11 +28,17 @@ type retrievalError struct {
 // Raw headers, response bodies, and diagnostics never enter error messages.
 type requestError struct {
 	code      string
+	message   string
 	retryable bool
 	wait      time.Duration
 }
 
-func (e *requestError) Error() string { return "GitHub request failed: " + e.code }
+func (e *requestError) Error() string {
+	if e.message != "" {
+		return e.message
+	}
+	return "GitHub request failed: " + e.code
+}
 
 func requestFailure(err error) (string, bool, time.Duration) {
 	var request *requestError
@@ -71,11 +77,17 @@ func waitForRetry(ctx context.Context, delay time.Duration) error {
 	}
 }
 func retryPR(ctx context.Context, client githubClient, repo string, number int, policy retryPolicy) ([]byte, int, error) {
+	return retryRequest(ctx, policy, func(ctx context.Context) ([]byte, error) {
+		return fetchPR(ctx, client, repo, number)
+	})
+}
+
+func retryRequest(ctx context.Context, policy retryPolicy, fetch func(context.Context) ([]byte, error)) ([]byte, int, error) {
 	for attempt := 1; ; attempt++ {
 		if err := ctx.Err(); err != nil {
 			return nil, attempt - 1, err
 		}
-		data, err := fetchPR(ctx, client, repo, number)
+		data, err := fetch(ctx)
 		if ctx.Err() != nil {
 			return nil, attempt, ctx.Err()
 		}

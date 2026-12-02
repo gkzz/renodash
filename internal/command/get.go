@@ -92,7 +92,10 @@ func executeGetInput(client githubClient, args []string, stdin io.Reader, stdout
 	defer stop()
 	ctx, cancel := context.WithTimeout(signals, 5*time.Minute)
 	defer cancel()
-	data, err := fetchIssue(ctx, client, repo, number)
+	policy := defaultRetryPolicy()
+	data, _, err := retryRequest(ctx, policy, func(ctx context.Context) ([]byte, error) {
+		return fetchIssue(ctx, client, repo, number)
+	})
 	if err != nil {
 		return fmt.Errorf("fetch %s: %w", args[0], err)
 	}
@@ -126,7 +129,7 @@ func executeGetInput(client githubClient, args []string, stdin io.Reader, stdout
 	}
 	result := getResult{Source: issueSource{canonicalRepo, number, issue.HTMLURL, fetchedAt, issue.UpdatedAt}, Dashboard: dashboard}
 	if withPR {
-		prs, retrieval, err := collectPullRequests(ctx, client, canonicalRepo, dashboard.Items, allowPartial, defaultRetryPolicy())
+		prs, retrieval, err := collectPullRequests(ctx, client, canonicalRepo, dashboard.Items, allowPartial, policy)
 		if err != nil {
 			return err
 		}

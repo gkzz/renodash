@@ -40,6 +40,10 @@ func (c *githubHTTPClient) fetchPRPage(ctx context.Context, token string, variab
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", "renodash")
+	return c.readResponse(ctx, req, "GitHub PR request failed")
+}
+
+func (c *githubHTTPClient) readResponse(ctx context.Context, req *http.Request, transportError string) ([]byte, http.Header, error) {
 	resp, err := c.http.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -49,7 +53,7 @@ func (c *githubHTTPClient) fetchPRPage(ctx context.Context, token string, variab
 		if errors.As(err, &timeout) && timeout.Timeout() {
 			return nil, nil, &requestError{code: "timeout", retryable: true}
 		}
-		return nil, nil, errors.New("GitHub PR request failed")
+		return nil, nil, errors.New(transportError)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if err := ctx.Err(); err != nil {

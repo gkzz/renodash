@@ -13,8 +13,8 @@ See [get input validation](get.md#input-and-validation) for stdin and option rul
 | Limit | Value |
 | --- | --- |
 | Dashboard and all PR requests together | 5 minutes |
-| Each PR attempt | 30 seconds |
-| Attempts per PR | At most 3, including the first request |
+| Each Dashboard or PR attempt | 30 seconds |
+| Attempts per Dashboard or PR | At most 3, including the first request |
 | Wait before attempt 2 | 0.5–1 seconds |
 | Wait before attempt 3 | 1–2 seconds |
 
@@ -28,6 +28,8 @@ Waits use exponential backoff with jitter: the delay grows and includes a random
 | Rate limit with a known wait | Wait at least that long; retry only if the wait fits the command's remaining time |
 | Authentication, permission, invalid link, decoding, validation, or unknown error | Do not retry |
 | Parent cancellation, SIGINT/SIGTERM, or command deadline | Stop requests and retry waits; fail the command |
+
+If Dashboard retrieval fails after retries, fail the command without result JSON.
 
 If a PR still reports a rate limit after retries, stop fetching further PRs.
 With `--allow-partial`, keep successes and report remaining unique valid PRs with `code: "rate_limit"` and zero attempts.

@@ -180,12 +180,12 @@ func TestFetchIssueHTTPErrors(t *testing.T) {
 		status int
 		want   string
 	}{
-		{302, "GitHub issue request failed (HTTP 302)"},
+		{302, "GitHub request failed: http_error"},
 		{401, "GitHub authentication failed; set GH_TOKEN or GITHUB_TOKEN, or run gh auth login"},
-		{403, "GitHub issue request failed (HTTP 403)"},
+		{403, "GitHub request failed: permission_denied"},
 		{404, "issue not found or inaccessible"},
-		{429, "GitHub issue request failed (HTTP 429)"},
-		{503, "GitHub issue request failed (HTTP 503)"},
+		{429, "GitHub request failed: rate_limit"},
+		{503, "GitHub request failed: http_5xx"},
 	} {
 		t.Run(fmt.Sprint(tc.status), func(t *testing.T) {
 			client := useIssueServer(t, func(w http.ResponseWriter, req *http.Request) {
@@ -193,7 +193,6 @@ func TestFetchIssueHTTPErrors(t *testing.T) {
 					t.Error("unexpected credential fallback")
 				}
 				w.Header().Set("Location", "https://example.invalid/credential-marker")
-				w.Header().Set("Content-Length", "200")
 				w.WriteHeader(tc.status)
 				if _, err := fmt.Fprint(w, "credential-marker raw-body-marker"); err != nil {
 					t.Error(err)
@@ -318,6 +317,44 @@ func TestGitHubResponseSize(t *testing.T) {
 				if data != nil || code != "response_too_large" || retryable {
 					t.Fatalf("size=%d code=%s retryable=%t error=%v", len(data), code, retryable, err)
 				}
+			}
+		})
+	}
+}
+
+func TestGetRetriesIssue(t *testing.T) {
+	for _, status := range []int{403, 429, 503, 0, 401, 404} {
+		t.Run(fmt.Sprint(status), func(t *testing.T) {
+			client := newGitHubHTTPClient()
+			client.token = "fixture"
+			calls := 0
+			client.http.Transport = issueRoundTripper(func(req *http.Request) (*http.Response, error) {
+				calls++
+				if calls > 1 {
+					return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(
+						`{"body":"## Open","number":4,"html_url":"https://github.com/Owner/Repo/issues/4","updated_at":"2026-11-03T12:42:39Z"}`))}, nil
+				}
+				if status == 0 {
+					return nil, &net.DNSError{IsTimeout: true}
+				}
+				header := make(http.Header)
+				if status == 429 || status == 403 {
+					header.Set("Retry-After", "2")
+				}
+				return &http.Response{StatusCode: status, Header: header, Body: io.NopCloser(strings.NewReader("raw-body-marker"))}, nil
+			})
+			var out, diagnostic bytes.Buffer
+			start := time.Now()
+			code := runWithClient(client, []string{"get", "Owner/Repo#4"}, nil, &out, &diagnostic)
+			if status == 401 || status == 404 {
+				if calls != 1 || code != 1 || out.Len() != 0 {
+					t.Fatalf("calls=%d code=%d stdout=%q", calls, code, out.String())
+				}
+			} else if calls != 2 || code != 0 || out.Len() == 0 {
+				t.Fatalf("calls=%d code=%d stderr=%q", calls, code, diagnostic.String())
+			}
+			if (status == 429 || status == 403) && time.Since(start) < 2*time.Second {
+				t.Fatal("retried before Retry-After")
 			}
 		})
 	}
