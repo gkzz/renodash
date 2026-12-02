@@ -21,7 +21,7 @@ For `--stdin`:
 
 - Accept one `OWNER/REPO#ISSUE_NUMBER` positional target, or read one target with `--stdin`.
 - See [Retries and partial results](retrieval.md) for partial results, retries, and the command timeout.
-- Recognize `get --help` and `get -h` when the help option is the only argument. Print help to stdout without fetching.
+- Parse options before or after the target. See [dispatch and help](run.md#dispatch-and-help).
 - Check the reference before looking up credentials or sending requests.
 
 ### Response validation
@@ -56,6 +56,8 @@ Record `source.fetched_at` in UTC RFC 3339 after the successful request and befo
 ### Fetching
 
 - Fetch with `GET https://api.github.com/repos/OWNER/REPO/issues/NUMBER`, using the input repository casing and the parsed integer number.
+- Use the [retry rules](retrieval.md#time-limits-and-retries) for Dashboard retrieval.
+- Apply the same HTTP error categories as [PR requests](github_pr.md), with Issue-specific diagnostics for authentication and missing issues.
 - Apply the [request budget and cancellation rules](github_client.md#deadlines-and-cancellation).
 - Read the Dashboard body from GitHub. Read stdin only for target input when `--stdin` is present.
 - Fetch linked PR metadata only when `--with-pr-metadata` is present. See [Linked pull requests](pr.md) for link resolution and response validation.

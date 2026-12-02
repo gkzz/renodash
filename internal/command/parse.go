@@ -11,11 +11,8 @@ import (
 )
 
 func executeParse(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
-	flags := flag.NewFlagSet("parse", flag.ContinueOnError)
-	// Collect flag diagnostics ourselves so errors are printed only once.
-	flags.SetOutput(io.Discard)
+	flags := commandFlags("parse")
 	format := flags.String("format", "json", "output format (json)")
-	flags.Usage = func() {}
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			_, err = fmt.Fprintln(stdout, "Usage: renodash parse [--format json]\n\nRead Markdown from standard input.\n\nOptions:\n  --format string\n        output format (default json)")
@@ -34,7 +31,7 @@ func executeParse(args []string, stdin io.Reader, stdout, stderr io.Writer) erro
 		return err
 	}
 	for _, control := range dashboard.UnknownControls {
-		if _, err := fmt.Fprintf(stderr, "warning: unsupported Renovate control: %s\n", control); err != nil {
+		if _, err := fmt.Fprintf(stderr, "warning: unsupported Renovate control: %q\n", control); err != nil {
 			return fmt.Errorf("write warning: %w", err)
 		}
 	}

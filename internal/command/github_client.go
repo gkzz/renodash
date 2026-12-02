@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
+	"time"
 )
 
 // githubClient provides the GitHub operations used by the CLI.
@@ -23,6 +24,7 @@ type githubClient interface {
 const githubAuthError = "GitHub authentication failed; set GH_TOKEN or GITHUB_TOKEN, or run gh auth login"
 
 type githubHTTPClient struct {
+	now   func() time.Time
 	http  *http.Client
 	mu    sync.Mutex
 	token string
@@ -39,7 +41,7 @@ func newGitHubHTTPClient() *githubHTTPClient {
 		transport.TLSClientConfig = new(tls.Config)
 	}
 	transport.TLSClientConfig.NextProtos = []string{"http/1.1"}
-	return &githubHTTPClient{http: &http.Client{
+	return &githubHTTPClient{now: time.Now, http: &http.Client{
 		Transport: transport,
 		CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse
@@ -83,4 +85,11 @@ func githubToken(ctx context.Context) (string, error) {
 		return "", errors.New(githubAuthError)
 	}
 	return token, nil
+}
+
+const maxGitHubResponseBytes = 8 * 1024 * 1024
+
+func isRequestTimeout(err error) bool {
+	var timeout interface{ Timeout() bool }
+	return errors.As(err, &timeout) && timeout.Timeout()
 }

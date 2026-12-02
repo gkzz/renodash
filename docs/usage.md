@@ -94,8 +94,11 @@ renodash get --with-pr-metadata --allow-partial gkzz/renodash#5
 
 Read `retrieval.errors` for failed resources and attempt counts.
 Without `--allow-partial`, a final PR failure returns exit code `1` without result JSON.
-Temporary PR failures get up to three attempts. The five-minute limit covers Dashboard fetching, PR requests, and retry waits.
+Temporary Dashboard and PR failures, including response body timeouts, get up to three attempts. The five-minute limit covers Dashboard fetching, PR requests, and retry waits.
 It starts after target validation. Stdin reading waits for EOF and has no time limit.
+
+GitHub issue responses and individual PR response pages have an 8 MiB body limit.
+An oversized response fails with `response_too_large`.
 
 ### Read a target from stdin
 
@@ -175,7 +178,8 @@ renodash source. It runs only on pull requests when opened,
 synchronized, reopened, or marked ready for review. It ignores only issue template
 changes and `.github/pull_request_template.md`.
 
-The workflow installs the CLI and checks `parse` and the `get` error for missing credentials.
+The workflow uses the same mise-locked Go version as the test workflow.
+It installs the CLI and checks `parse` and the `get` error for missing credentials.
 [Offline command tests](../testdata/pr-metadata/README.md#run-locally) serve Issue and linked PR fixtures over HTTP.
 The workflow uses fixture tokens only. Checkout does not persist credentials,
 and the workflow declares `permissions: {}`.
@@ -240,10 +244,13 @@ See [output conventions](specs/internal/dashboard/dashboard.md#output-convention
 | `renodash` is not found | Check that the installation directory is on your `PATH`. |
 | `get` fails to fetch the issue | Check the issue reference and the selected token’s read permissions. For a saved login, run `gh auth status`. |
 | `items` is empty | Check whether the Dashboard has candidates in a [supported section](specs/internal/dashboard/dashboard.md#supported-controls-and-sections). |
-| An unsupported-control warning appears | Inspect `unknown_controls` and the original body. Do not treat an unknown control as a supported action. |
+| An unsupported-control warning appears | Warnings quote and escape the control. Inspect `unknown_controls` and the original body. Do not treat an unknown control as a supported action. |
 | Expected `research` is missing | Check `renodash version` and the [supported title formats](specs/internal/dashboard/research.md). |
 
 Do not use output from a failed command for research. Resolve the error reported on standard error, then rerun the command. Saved Markdown can be parsed again with `parse`.
+
+For `get` and `pr`, pass `--help` before or after the target to print usage without fetching.
+Use `--` to end flag processing. Unknown flags cause an error.
 
 Command help is also available:
 

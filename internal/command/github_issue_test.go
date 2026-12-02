@@ -180,12 +180,12 @@ func TestFetchIssueHTTPErrors(t *testing.T) {
 		status int
 		want   string
 	}{
-		{302, "GitHub issue request failed (HTTP 302)"},
+		{302, "GitHub request failed: http_error"},
 		{401, "GitHub authentication failed; set GH_TOKEN or GITHUB_TOKEN, or run gh auth login"},
-		{403, "GitHub issue request failed (HTTP 403)"},
+		{403, "GitHub request failed: permission_denied"},
 		{404, "issue not found or inaccessible"},
-		{429, "GitHub issue request failed (HTTP 429)"},
-		{503, "GitHub issue request failed (HTTP 503)"},
+		{429, "GitHub request failed: rate_limit"},
+		{503, "GitHub request failed: http_5xx"},
 	} {
 		t.Run(fmt.Sprint(tc.status), func(t *testing.T) {
 			client := useIssueServer(t, func(w http.ResponseWriter, req *http.Request) {
@@ -193,7 +193,6 @@ func TestFetchIssueHTTPErrors(t *testing.T) {
 					t.Error("unexpected credential fallback")
 				}
 				w.Header().Set("Location", "https://example.invalid/credential-marker")
-				w.Header().Set("Content-Length", "200")
 				w.WriteHeader(tc.status)
 				if _, err := fmt.Fprint(w, "credential-marker raw-body-marker"); err != nil {
 					t.Error(err)
@@ -288,5 +287,113 @@ func TestRunSkipsIssueAuthentication(t *testing.T) {
 		if code != tc.code || strings.Contains(diagnostic.String(), "authentication") {
 			t.Fatalf("%v: code=%d stderr=%q", tc.args, code, diagnostic.String())
 		}
+	}
+}
+
+func TestGitHubResponseSize(t *testing.T) {
+	const limit = 8 * 1024 * 1024
+	for _, operation := range []string{"issue", "PR page"} {
+		t.Run(operation, func(t *testing.T) {
+			for _, size := range []int{limit, limit + 1} {
+				client := newGitHubHTTPClient()
+				client.token = "fixture"
+				client.http.Transport = issueRoundTripper(func(*http.Request) (*http.Response, error) {
+					return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(strings.Repeat("x", size)))}, nil
+				})
+				var data []byte
+				var err error
+				if operation == "issue" {
+					data, err = client.FetchIssue(t.Context(), "Owner/Repo", 4)
+				} else {
+					data, _, err = client.fetchPRPage(t.Context(), "fixture", graphQLVariables{})
+				}
+				if size == limit {
+					if len(data) != limit || err != nil {
+						t.Fatalf("size=%d error=%v", len(data), err)
+					}
+					continue
+				}
+				code, retryable, _ := requestFailure(err)
+				if data != nil || code != "response_too_large" || retryable {
+					t.Fatalf("size=%d code=%s retryable=%t error=%v", len(data), code, retryable, err)
+				}
+			}
+		})
+	}
+}
+
+type timeoutResponseBody struct{}
+
+func (timeoutResponseBody) Read([]byte) (int, error) {
+	return 0, &net.DNSError{IsTimeout: true}
+}
+
+func TestGetRetriesIssue(t *testing.T) {
+	for _, status := range []int{403, 429, 503, 0, 200, 401, 404} {
+		t.Run(fmt.Sprint(status), func(t *testing.T) {
+			client := newGitHubHTTPClient()
+			client.token = "fixture"
+			calls := 0
+			client.http.Transport = issueRoundTripper(func(req *http.Request) (*http.Response, error) {
+				calls++
+				if calls > 1 {
+					return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(
+						`{"body":"## Open","number":4,"html_url":"https://github.com/Owner/Repo/issues/4","updated_at":"2026-11-03T12:42:39Z"}`))}, nil
+				}
+				if status == 0 {
+					return nil, &net.DNSError{IsTimeout: true}
+				}
+				header := make(http.Header)
+				if status == 200 {
+					header.Set("Retry-After", "2")
+					return &http.Response{StatusCode: status, Header: header, Body: io.NopCloser(timeoutResponseBody{})}, nil
+				}
+				if status == 429 || status == 403 {
+					header.Set("Retry-After", "2")
+				}
+				return &http.Response{StatusCode: status, Header: header, Body: io.NopCloser(strings.NewReader("raw-body-marker"))}, nil
+			})
+			var out bytes.Buffer
+			var waits []time.Duration
+			policy := defaultRetryPolicy(time.Now)
+			policy.delay = func(int) time.Duration { return time.Second }
+			policy.wait = func(_ context.Context, delay time.Duration) error {
+				waits = append(waits, delay)
+				return nil
+			}
+			err := executeGetInput(client, policy, []string{"Owner/Repo#4"}, nil, &out, io.Discard)
+			if status == 401 || status == 404 {
+				if calls != 1 || err == nil || out.Len() != 0 || len(waits) != 0 {
+					t.Fatalf("calls=%d error=%v stdout=%q waits=%v", calls, err, out.String(), waits)
+				}
+				return
+			}
+			if calls != 2 || err != nil || out.Len() == 0 {
+				t.Fatalf("calls=%d error=%v stdout=%q", calls, err, out.String())
+			}
+			wantWait := time.Second
+			if status == 429 || status == 403 || status == 200 {
+				wantWait = 2 * time.Second
+			}
+			if len(waits) != 1 || waits[0] != wantWait {
+				t.Fatalf("waits=%v want=[%s]", waits, wantWait)
+			}
+		})
+	}
+}
+
+func TestFetchIssueRejectsNonOKSuccessStatus(t *testing.T) {
+	client := newGitHubHTTPClient()
+	client.token = "fixture"
+	client.http.Transport = issueRoundTripper(func(*http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: http.StatusCreated,
+			Body:       io.NopCloser(strings.NewReader("raw-body-marker")),
+		}, nil
+	})
+	data, err := client.FetchIssue(t.Context(), "Owner/Repo", 4)
+	code, retryable, _ := requestFailure(err)
+	if data != nil || code != "http_error" || retryable {
+		t.Fatalf("bytes=%d code=%s retryable=%t", len(data), code, retryable)
 	}
 }

@@ -16,6 +16,8 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
       - name: Install mise
         uses: ./.github/actions/setup-mise
       - name: Install tools and dependencies
@@ -36,6 +38,8 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
       - name: Install mise
         uses: ./.github/actions/setup-mise
       - name: Install Go

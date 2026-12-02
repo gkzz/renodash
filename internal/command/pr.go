@@ -63,7 +63,7 @@ func linkedPRNumber(link, repo string) (int, error) {
 }
 
 func fetchPullRequests(ctx context.Context, client githubClient, repo string, items []dashpkg.Item) ([]pullRequestMetadata, error) {
-	prs, _, err := collectPullRequests(ctx, client, repo, items, false, defaultRetryPolicy())
+	prs, _, err := collectPullRequests(ctx, client, repo, items, false, defaultRetryPolicy(time.Now))
 	return prs, err
 }
 

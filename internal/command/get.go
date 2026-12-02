@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"net/url"
@@ -39,30 +40,25 @@ type githubIssue struct {
 	UpdatedAt string  `json:"updated_at"`
 }
 
-var getNow = time.Now
 var parseGetDashboard = dashpkg.Parse
 
 func executeGet(client githubClient, args []string, stdout, stderr io.Writer) error {
-	return executeGetInput(client, args, strings.NewReader(""), stdout, stderr)
+	return executeGetInput(client, defaultRetryPolicy(time.Now), args, strings.NewReader(""), stdout, stderr)
 }
 
-func executeGetInput(client githubClient, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
-	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
+func executeGetInput(client githubClient, policy retryPolicy, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
+	flags := commandFlags("get")
+	var withPR, allowPartial, fromStdin bool
+	flags.BoolVar(&withPR, "with-pr-metadata", false, "fetch linked PR metadata")
+	flags.BoolVar(&allowPartial, "allow-partial", false, "keep successful PR results")
+	flags.BoolVar(&fromStdin, "stdin", false, "read a target from stdin")
+	positional, err := parseReferenceFlags(flags, args)
+	if errors.Is(err, flag.ErrHelp) {
 		_, err := fmt.Fprintln(stdout, "Usage: renodash get [--with-pr-metadata [--allow-partial]] [--stdin | OWNER/REPO#ISSUE_NUMBER]\n\nFetch a GitHub issue and parse its Dashboard body.\nUse --with-pr-metadata to fetch linked PR states and CI checks.\nUse --allow-partial to retain results when individual PRs fail.\nUse --stdin to read one target (at most 4096 bytes) from standard input.")
 		return err
 	}
-	withPR, allowPartial, fromStdin := false, false, false
-	var positional []string
-	for _, arg := range args {
-		if arg == "--with-pr-metadata" {
-			withPR = true
-		} else if arg == "--allow-partial" {
-			allowPartial = true
-		} else if arg == "--stdin" {
-			fromStdin = true
-		} else {
-			positional = append(positional, arg)
-		}
+	if err != nil {
+		return err
 	}
 	if allowPartial && !withPR {
 		return errors.New("--allow-partial requires --with-pr-metadata")
@@ -92,11 +88,13 @@ func executeGetInput(client githubClient, args []string, stdin io.Reader, stdout
 	defer stop()
 	ctx, cancel := context.WithTimeout(signals, 5*time.Minute)
 	defer cancel()
-	data, err := fetchIssue(ctx, client, repo, number)
+	data, _, err := retryRequest(ctx, policy, func(ctx context.Context) ([]byte, error) {
+		return fetchIssue(ctx, client, repo, number)
+	})
 	if err != nil {
 		return fmt.Errorf("fetch %s: %w", args[0], err)
 	}
-	fetchedAt := getNow().UTC().Format(time.RFC3339)
+	fetchedAt := policy.now().UTC().Format(time.RFC3339)
 	var issue githubIssue
 	if err := json.Unmarshal(data, &issue); err != nil {
 		return fmt.Errorf("decode GitHub issue JSON: %w", err)
@@ -126,7 +124,7 @@ func executeGetInput(client githubClient, args []string, stdin io.Reader, stdout
 	}
 	result := getResult{Source: issueSource{canonicalRepo, number, issue.HTMLURL, fetchedAt, issue.UpdatedAt}, Dashboard: dashboard}
 	if withPR {
-		prs, retrieval, err := collectPullRequests(ctx, client, canonicalRepo, dashboard.Items, allowPartial, defaultRetryPolicy())
+		prs, retrieval, err := collectPullRequests(ctx, client, canonicalRepo, dashboard.Items, allowPartial, policy)
 		if err != nil {
 			return err
 		}

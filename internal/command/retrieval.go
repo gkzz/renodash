@@ -28,11 +28,17 @@ type retrievalError struct {
 // Raw headers, response bodies, and diagnostics never enter error messages.
 type requestError struct {
 	code      string
+	message   string
 	retryable bool
 	wait      time.Duration
 }
 
-func (e *requestError) Error() string { return "GitHub request failed: " + e.code }
+func (e *requestError) Error() string {
+	if e.message != "" {
+		return e.message
+	}
+	return "GitHub request failed: " + e.code
+}
 
 func requestFailure(err error) (string, bool, time.Duration) {
 	var request *requestError
@@ -50,12 +56,13 @@ func requestFailure(err error) (string, bool, time.Duration) {
 }
 
 type retryPolicy struct {
+	now   func() time.Time
 	wait  func(context.Context, time.Duration) error
 	delay func(int) time.Duration
 }
 
-func defaultRetryPolicy() retryPolicy {
-	return retryPolicy{wait: waitForRetry, delay: func(attempt int) time.Duration {
+func defaultRetryPolicy(now func() time.Time) retryPolicy {
+	return retryPolicy{now: now, wait: waitForRetry, delay: func(attempt int) time.Duration {
 		ceiling := time.Second * time.Duration(1<<(attempt-1))
 		return ceiling/2 + time.Duration(rand.Int64N(int64(ceiling/2)+1))
 	}}
@@ -71,11 +78,17 @@ func waitForRetry(ctx context.Context, delay time.Duration) error {
 	}
 }
 func retryPR(ctx context.Context, client githubClient, repo string, number int, policy retryPolicy) ([]byte, int, error) {
+	return retryRequest(ctx, policy, func(ctx context.Context) ([]byte, error) {
+		return fetchPR(ctx, client, repo, number)
+	})
+}
+
+func retryRequest(ctx context.Context, policy retryPolicy, fetch func(context.Context) ([]byte, error)) ([]byte, int, error) {
 	for attempt := 1; ; attempt++ {
 		if err := ctx.Err(); err != nil {
 			return nil, attempt - 1, err
 		}
-		data, err := fetchPR(ctx, client, repo, number)
+		data, err := fetch(ctx)
 		if ctx.Err() != nil {
 			return nil, attempt, ctx.Err()
 		}
@@ -151,7 +164,7 @@ func collectPullRequests(ctx context.Context, client githubClient, repo string, 
 			}
 			continue
 		}
-		pr, err := decodePullRequest(data, repo, number, time.Now().UTC().Format(time.RFC3339))
+		pr, err := decodePullRequest(data, repo, number, policy.now().UTC().Format(time.RFC3339))
 		if err != nil {
 			if !partial {
 				return nil, retrieval, err
