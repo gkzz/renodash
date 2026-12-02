@@ -1,0 +1,120 @@
+package command
+
+import (
+	"bytes"
+	"errors"
+	"io"
+	"strings"
+	"testing"
+)
+
+func TestSummaryCommand(t *testing.T) {
+	const source = `"source":{"issue_number":5,"issue_url":"https://github.com/gkzz/renodash/issues/5","fetched_at":"2026-12-03T00:00:00Z"}`
+	const pr = `"number":12,"url":"https://github.com/gkzz/renodash/pull/12","fetched_at":"2026-12-03T00:01:00Z","head_sha":"abc123"`
+	for _, tc := range []struct {
+		name, input string
+		args, want  []string
+		fail        bool
+	}{
+		{name: "partial", input: `{` + source + `,"items":[{"title":"<img>\n|[] https://example.org"}],"pull_requests":[{` + pr + `,"checks":[{"name":"build","conclusion":"SUCCESS"},{"context":"external","state":"ERROR"},{"name":"test","status":"IN_PROGRESS"},{"name":"missing"},{"name":"publish","conclusion":"SKIPPED"}]}],"retrieval":{"status":"partial","errors":[{"resource":"pull_request","repository":"gkzz/renodash","number":13,"code":"timeout","attempts":2,"retryable":true}]}}`,
+			want: []string{"2026-12-03T00:00:00Z", "2026-12-03T00:01:00Z", "abc123", "Success (SUCCESS)", "Failure (ERROR)", "Pending (IN&#95;PROGRESS)", "missing: Unknown", "publish: Skipped (SKIPPED)", "&lt;img&gt; &#124;&#91;&#93; https&#58;", "partial", "timeout", "#13", "gkzz/renodash", "| 2 | true |"}},
+		{name: "candidate evidence", input: `{` + source + `,"items":[
+			{"section":"Open","action":"rebase","title":"Same update","checked":true,"branch":"renovate/go","pr_link":"../pull/12"},
+			{"section":"Open","action":"rebase","title":"Same update","checked":false,"branch":"renovate/node","pr_link":"pull/13"},
+			{"title":"Older snapshot"},
+			{"title":"Invalid reference","checked":null,"pr_link":"javascript:alert(1)"}
+		]}`, want: []string{
+			"| Open | rebase | Same update | true | renovate/go | [&#46;&#46;/pull/12](https://github.com/gkzz/renodash/pull/12) |",
+			"| Open | rebase | Same update | false | renovate/node | [pull/13](https://github.com/gkzz/renodash/pull/13) |",
+			"|  |  | Older snapshot | Not recorded | Not recorded | Not recorded |",
+			"|  |  | Invalid reference | Not recorded | Not recorded | javascript:alert(1) |",
+		}},
+		{name: "invalid candidate PR path or number", input: `{` + source + `,"items":[
+			{"title":"Zero","pr_link":"../pull/0"},
+			{"title":"Malformed","pr_link":"https://github.com/gkzz/renodash/pull/+12"},
+			{"title":"Wrong path","pr_link":"/gkzz/renodash/issues/12"}
+		],"pull_requests":[],"retrieval":{"status":"partial","errors":[{"resource":"pull_request","link":"../pull/0","code":"invalid_link"}]}}`, want: []string{
+			"| Zero | Not recorded | Not recorded | &#46;&#46;/pull/0 |",
+			"| Malformed | Not recorded | Not recorded | https&#58;//github&#46;com/gkzz/renodash/pull/+12 |",
+			"| Wrong path | Not recorded | Not recorded | /gkzz/renodash/issues/12 |",
+			"invalid&#95;link",
+		}},
+		{name: "merge observations", input: `{` + source + `,"pull_requests":[{` + pr + `,"is_draft":false,"mergeable":"CONFLICTING","merge_state_status":"BLOCKED","updated_at":"2026-12-03T00:03:00Z"},
+			{"number":13,"url":"https://github.com/gkzz/renodash/pull/13","title":"Missing draft","state":"OPEN"},
+			{"number":14,"url":"https://github.com/gkzz/renodash/pull/14","title":"Null draft","state":"OPEN","is_draft":null},
+			{"number":15,"url":"https://github.com/gkzz/renodash/pull/15","title":"Draft","state":"OPEN","is_draft":true}
+		]}`, want: []string{
+			"| false | CONFLICTING | BLOCKED | 2026-12-03T00:03:00Z |",
+			"| Missing draft | OPEN | Not recorded | Not recorded | Not recorded |",
+			"| Null draft | OPEN | Not recorded |",
+			"| Draft | OPEN | true |",
+			"Check results are observations, not merge approval.",
+		}},
+		{name: "invalid later PR URL", input: `{` + source + `,"pull_requests":[{` + pr + `},{"number":13,"url":"javascript:alert(1)"}]}`, fail: true},
+		{name: "empty", input: `{` + source + `,"items":[],"pull_requests":[]}`, want: []string{"No candidates", "No PR observations"}},
+		{name: "absent metadata", input: `{` + source + `,"items":[]}`, want: []string{"PR metadata was not retrieved"}},
+		{name: "missing checks", input: `{` + source + `,"pull_requests":[{` + pr + `}]}`, want: []string{"Not retrieved"}},
+		{name: "empty checks", input: `{` + source + `,"pull_requests":[{` + pr + `,"checks":[]}]}`, want: []string{"Unknown (no checks returned)"}},
+		{name: "distinct check runs", input: `{` + source + `,"pull_requests":[{` + pr + `,"checks":[
+			{"name":"label","conclusion":"FAILURE","detailsUrl":"https://github.com/org/repo/actions/runs/1"},
+			{"name":"label","conclusion":"FAILURE","detailsUrl":"https://github.com/org/repo/actions/runs/2"},
+			{"context":"external","state":"SUCCESS","targetUrl":"https://example.org/check/3?q=one&copy;&x=two"},
+			{"name":"fallback","status":"IN_PROGRESS","detailsUrl":"javascript:alert(1)","startedAt":"2026-12-03T00:02:00Z"}
+		]}]}`, want: []string{
+			"label: Failure (FAILURE) [details](https://github.com/org/repo/actions/runs/1)",
+			"label: Failure (FAILURE) [details](https://github.com/org/repo/actions/runs/2)",
+			"external: Success (SUCCESS) [details](https://example.org/check/3?q=one&amp;copy;&amp;x=two)",
+			"fallback: Pending (IN&#95;PROGRESS) (started at 2026-12-03T00:02:00Z)",
+		}},
+		{name: "IPv6 link", input: `{"source":{"issue_number":5,"issue_url":"https://[2001:db8::5]:8443/issues/5?x=[value]","fetched_at":"2026-12-03T00:00:00Z"},"items":[]}`,
+			want: []string{"[#5](https://[2001:db8::5]:8443/issues/5?x=%5Bvalue%5D)"}},
+		{name: "invalid", input: `{`, fail: true},
+		{name: "trailing value", input: `{` + source + `}{}`, fail: true},
+		{name: "unsafe URL", input: `{"source":{"issue_number":5,"issue_url":"javascript:alert(1)","fetched_at":"today"}}`, fail: true},
+		{name: "help", args: []string{"--help"}, want: []string{"Usage: renodash summary"}},
+		{name: "extra argument", args: []string{"file.json"}, fail: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var out, diagnostic bytes.Buffer
+			code := runWithClient(nil, append([]string{"summary"}, tc.args...), strings.NewReader(tc.input), &out, &diagnostic)
+			if tc.fail {
+				if code != 1 || out.Len() != 0 || diagnostic.Len() == 0 {
+					t.Fatalf("code=%d stdout=%q stderr=%q", code, out.String(), diagnostic.String())
+				}
+				return
+			}
+			if code != 0 || diagnostic.Len() != 0 {
+				t.Fatalf("code=%d stderr=%q", code, diagnostic.String())
+			}
+			for _, want := range tc.want {
+				if !strings.Contains(out.String(), want) {
+					t.Errorf("report missing %q in:\n%s", want, out.String())
+				}
+			}
+		})
+	}
+}
+
+func TestSummaryCommandWriteError(t *testing.T) {
+	const input = `{"source":{"issue_number":5,"issue_url":"https://github.com/gkzz/renodash/issues/5","fetched_at":"2026-12-03T00:00:00Z"}}`
+	for _, tc := range []struct {
+		name string
+		err  error
+		want string
+	}{
+		{name: "failed write", err: errors.New("stdout failed"), want: "stdout failed"},
+		{name: "short write", want: io.ErrShortWrite.Error()},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var diagnostic bytes.Buffer
+			code := runWithClient(nil, []string{"summary"}, strings.NewReader(input), summaryWriter{tc.err}, &diagnostic)
+			if code != 1 || !strings.Contains(diagnostic.String(), "write Dashboard review: "+tc.want) {
+				t.Fatalf("code=%d stderr=%q", code, diagnostic.String())
+			}
+		})
+	}
+}
+
+type summaryWriter struct{ err error }
+
+func (w summaryWriter) Write([]byte) (int, error) { return 0, w.err }

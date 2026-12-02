@@ -8,6 +8,7 @@ renodash extracts update candidates from Renovate's Dependency Dashboard and out
 - Fetch a Dashboard from GitHub, or parse saved Markdown offline.
 - Read update actions, branches, titles, and checkbox states.
 - Get package names and versions for further research.
+- Review saved Dashboard JSON in Markdown.
 
 [Japanese](readme_ja.md)
 
@@ -53,6 +54,8 @@ Both commands output JSON with these fields:
 - `unknown_controls`: unsupported controls
 
 `get` also records the issue source and timestamps in `source`. Neither command changes checkboxes, creates PRs, or applies updates.
+
+Use [`summary` with saved Dashboard JSON](docs/usage.md#review-saved-dashboard-json) to generate a Markdown report offline.
 
 ```sh
 renodash version

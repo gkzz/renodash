@@ -9,6 +9,7 @@ renodash parses saved Markdown or fetches and parses a GitHub issue. See the [JS
 | Parse a saved Dashboard | `renodash parse < dashboard.md` | A local Markdown file; no network or authentication |
 | Fetch and parse an issue | `renodash get OWNER/REPO#ISSUE_NUMBER` | GitHub authentication and issue read access |
 | Include linked pull request (PR) states and checks | `renodash get --with-pr-metadata OWNER/REPO#ISSUE_NUMBER` | The `get` requirements plus read access to linked PR metadata and checks |
+| Review saved Dashboard JSON | `renodash summary < dashboard.json` | A saved `get` result |
 | Inspect one pull request | `renodash pr OWNER/REPO#PR_NUMBER` | GitHub authentication and read access to PR metadata and checks |
 
 Replace `OWNER/REPO#ISSUE_NUMBER` with the Dashboard's repository and issue number.
@@ -24,6 +25,8 @@ flowchart LR
     File[Saved Markdown] --> Parse[parse via standard input]
     Parse --> Parser
     Parser --> JSON[JSON output]
+    Saved[Saved get JSON] --> Summary[summary via standard input]
+    Summary --> Markdown[Markdown report]
 ```
 
 ## Installation
@@ -156,6 +159,19 @@ renodash get OWNER/REPO#ISSUE_NUMBER | jq '.items[]'
 ```
 
 Run this pipeline in Bash. `pipefail` makes a fetch or parse failure produce a nonzero pipeline exit code. Dashboards change over time and may have no candidates.
+
+## Review saved Dashboard JSON
+
+Save a Dashboard snapshot with `get`, then turn it into a Markdown report with `summary`.
+
+```sh
+renodash get --with-pr-metadata --allow-partial 'gkzz/renodash#5' > dashboard.json
+renodash summary < dashboard.json
+```
+
+Once you have the JSON file, you can run `summary` without GitHub credentials or network access.
+The report includes fetch times, PR head commit SHAs, check outcomes, and any retrieval errors.
+See the [summary specification](specs/internal/command/summary.md) for input requirements and check labels.
 
 ## Inspect one pull request
 

@@ -1,4 +1,4 @@
-// Package summary renders saved offline observations as an Actions Summary.
+// Package summary renders saved Dashboard observations as Markdown.
 package summary
 
 import (
@@ -35,7 +35,12 @@ type offlineResult struct {
 }
 
 var newlines = regexp.MustCompile(`[\r\n]+`)
-var escape = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `\`, "&#92;", "*", "&#42;", "_", "&#95;", "[", "&#91;", "]", "&#93;", "|", "&#124;", "`", "&#96;")
+var escape = markdownEscaper()
+
+func markdownEscaper(extra ...string) *strings.Replacer {
+	pairs := []string{"&", "&amp;", "<", "&lt;", ">", "&gt;", `\`, "&#92;", "*", "&#42;", "_", "&#95;", "[", "&#91;", "]", "&#93;", "|", "&#124;", "`", "&#96;"}
+	return strings.NewReplacer(append(pairs, extra...)...)
+}
 
 func safe(s string) string { return newlines.ReplaceAllString(escape.Replace(s), " ") }
 
@@ -49,7 +54,19 @@ func linkURL(raw string) (string, error) {
 	if err != nil || u.Hostname() == "" || u.User != nil || (u.Scheme != "https" && u.Scheme != "http") {
 		return "", fmt.Errorf("expected an absolute HTTP(S) URL")
 	}
-	return strings.NewReplacer("(", "%28", ")", "%29", "<", "%3C", ">", "%3E", `\`, "%5C", "|", "%7C", "[", "%5B", "]", "%5D", "`", "%60").Replace(u.String()), nil
+	escaped := strings.NewReplacer("&", "&amp;", "(", "%28", ")", "%29", "<", "%3C", ">", "%3E", `\`, "%5C", "|", "%7C", "`", "%60").Replace(u.String())
+	// IPv6 literals need their brackets in the authority. Encode brackets in
+	// the path, query, and fragment as before.
+	boundary := 0
+	if strings.HasPrefix(u.Host, "[") {
+		start := len(u.Scheme) + len("://")
+		i := strings.IndexAny(escaped[start:], "/?#")
+		if i == -1 {
+			return escaped, nil
+		}
+		boundary = start + i
+	}
+	return escaped[:boundary] + strings.NewReplacer("[", "%5B", "]", "%5D").Replace(escaped[boundary:]), nil
 }
 
 // RenderOffline converts one renodash JSON object into offline PoC Markdown.
