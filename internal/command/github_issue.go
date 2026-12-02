@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 )
 
@@ -46,12 +45,12 @@ func (c *githubHTTPClient) FetchIssue(ctx context.Context, repo string, number i
 		return nil, fmt.Errorf("GitHub issue request failed (HTTP %d)", resp.StatusCode)
 	}
 
-	data, err := io.ReadAll(resp.Body)
+	data, err := readGitHubResponse(resp.Body)
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
 	if err != nil {
-		return nil, errors.New("read GitHub issue response")
+		return nil, err
 	}
 	return data, nil
 }

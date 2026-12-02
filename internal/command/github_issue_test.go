@@ -290,3 +290,35 @@ func TestRunSkipsIssueAuthentication(t *testing.T) {
 		}
 	}
 }
+
+func TestGitHubResponseSize(t *testing.T) {
+	const limit = 8 * 1024 * 1024
+	for _, operation := range []string{"issue", "PR page"} {
+		t.Run(operation, func(t *testing.T) {
+			for _, size := range []int{limit, limit + 1} {
+				client := newGitHubHTTPClient()
+				client.token = "fixture"
+				client.http.Transport = issueRoundTripper(func(*http.Request) (*http.Response, error) {
+					return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(strings.Repeat("x", size)))}, nil
+				})
+				var data []byte
+				var err error
+				if operation == "issue" {
+					data, err = client.FetchIssue(t.Context(), "Owner/Repo", 4)
+				} else {
+					data, _, err = client.fetchPRPage(t.Context(), "fixture", graphQLVariables{})
+				}
+				if size == limit {
+					if len(data) != limit || err != nil {
+						t.Fatalf("size=%d error=%v", len(data), err)
+					}
+					continue
+				}
+				code, retryable, _ := requestFailure(err)
+				if data != nil || code != "response_too_large" || retryable {
+					t.Fatalf("size=%d code=%s retryable=%t error=%v", len(data), code, retryable, err)
+				}
+			}
+		})
+	}
+}

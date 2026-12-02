@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -61,7 +60,7 @@ func (c *githubHTTPClient) fetchPRPage(ctx context.Context, token string, variab
 	if failure != nil && failure.code != "permission_denied" {
 		return nil, nil, failure
 	}
-	body, readErr := io.ReadAll(resp.Body)
+	body, readErr := readGitHubResponse(resp.Body)
 	if err := ctx.Err(); err != nil {
 		if resp.StatusCode == http.StatusOK && errors.Is(err, context.DeadlineExceeded) {
 			if wait, known := rateLimitWait(resp.Header, time.Now()); known {
@@ -71,7 +70,7 @@ func (c *githubHTTPClient) fetchPRPage(ctx context.Context, token string, variab
 		return nil, nil, err
 	}
 	if readErr != nil {
-		return nil, nil, &requestError{code: "decode_error"}
+		return nil, nil, readErr
 	}
 	if failure != nil {
 		return nil, nil, httpFailure(resp.StatusCode, resp.Header, body)

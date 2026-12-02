@@ -266,3 +266,6 @@ A release prints `renodash v0.0.6`, using its installed version.
 A development build prints `renodash dev` and includes a commit suffix when a SHA is available.
 
 See [build information](development.md#build-information) for how the version, commit SHA, and `dirty` marker are determined.
+
+GitHub issue responses and individual PR response pages have an 8 MiB body limit.
+An oversized response fails with `response_too_large`.

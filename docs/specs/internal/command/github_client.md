@@ -76,3 +76,8 @@ The unexported `githubClient` interface in [github_client.go](../../../../intern
 - [github_pr_test.go](../../../../internal/command/github_pr_test.go) checks PR transport, including required-check values and invalid API responses.
 - [inspect_pr_test.go](../../../../internal/command/inspect_pr_test.go) checks the output of the `pr` command across pages and rejects results when the head or base changes.
 - [offline_get_test.go](../../../../internal/command/offline_get_test.go) checks command JSON with offline Issue and PR responses, including an actual CLI run without `gh`.
+
+### Response size
+
+Limit each REST response body and each GraphQL page read by the client to 8 MiB after decompression.
+If a body exceeds this limit, discard it and return the non-retryable `response_too_large` category.
