@@ -88,7 +88,7 @@ func executeGetInput(client githubClient, policy retryPolicy, args []string, std
 	defer stop()
 	ctx, cancel := context.WithTimeout(signals, 5*time.Minute)
 	defer cancel()
-	data, _, err := retryRequest(ctx, policy, func(ctx context.Context) ([]byte, error) {
+	data, _, err := policy.Do(ctx, func(ctx context.Context) ([]byte, error) {
 		return fetchIssue(ctx, client, repo, number)
 	})
 	if err != nil {

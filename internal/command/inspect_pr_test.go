@@ -40,8 +40,9 @@ func TestInspectPRCommand(t *testing.T) {
 				!strings.Contains(result.Checks[0].DetailsURL, "/actions/runs/123") {
 				t.Fatalf("unexpected result: %s", out.String())
 			}
-			if len(*calls) != 2 || !(*calls)[0].IncludeRequired || !(*calls)[1].IncludeRequired || (*calls)[1].Cursor != "next" {
-				t.Fatalf("unexpected requests: %+v", *calls)
+			requests := calls()
+			if len(requests) != 2 || !requests[0].Variables.IncludeRequired || !requests[1].Variables.IncludeRequired || requests[1].Variables.Cursor != "next" {
+				t.Fatalf("unexpected requests: %+v", requests)
 			}
 		})
 	}

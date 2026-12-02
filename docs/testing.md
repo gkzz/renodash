@@ -23,7 +23,7 @@ A local test run verifies the host OS; it does not establish Windows compatibili
 ## Command subprocess tests
 
 The saved login tests use a copy of their Go test executable as a fake `gh`.
-[fakegh_test.go](../internal/command/fakegh_test.go) dispatches helper modes before the normal test runner starts.
+The command and GitHub client tests share [fakegh.go](../internal/testutil/fakegh.go), which dispatches helper modes before the test runner starts.
 The helper checks the login lookup arguments and returns a test token.
 It does not invoke a shell, call the real GitHub CLI, or contact external services.
 Each test sets its own helper mode and payload; test cleanup restores the environment.

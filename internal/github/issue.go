@@ -1,4 +1,4 @@
-package command
+package github
 
 import (
 	"context"
@@ -7,7 +7,7 @@ import (
 	"net/http"
 )
 
-func (c *githubHTTPClient) FetchIssue(ctx context.Context, repo string, number int) ([]byte, error) {
+func (c *Client) FetchIssue(ctx context.Context, repo string, number int) ([]byte, error) {
 	token, err := c.credentials(ctx)
 	if err != nil {
 		return nil, err
@@ -24,9 +24,9 @@ func (c *githubHTTPClient) FetchIssue(ctx context.Context, repo string, number i
 	req.Header.Set("User-Agent", "renodash")
 
 	data, _, err := c.readResponse(ctx, req, "GitHub issue request failed")
-	var failure *requestError
+	var failure *RequestError
 	if errors.As(err, &failure) {
-		switch failure.code {
+		switch failure.Code {
 		case "authentication":
 			failure.message = githubAuthError
 		case "not_found_or_inaccessible":

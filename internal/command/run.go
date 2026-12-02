@@ -1,17 +1,28 @@
 package command
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"strings"
 	"time"
+
+	"github.com/gkzz/renodash/internal/github"
 )
 
+// githubClient provides the GitHub operations used by the CLI.
+// Callers own request deadlines and response validation.
+type githubClient interface {
+	FetchIssue(context.Context, string, int) ([]byte, error)
+	FetchPR(context.Context, string, int) ([]byte, error)
+	FetchPRWithRequiredChecks(context.Context, string, int) ([]byte, error)
+}
+
 func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	client := newGitHubHTTPClient()
-	return runWithClock(client, client.now, args, stdin, stdout, stderr)
+	now := time.Now
+	return runWithClock(github.NewClient(now), now, args, stdin, stdout, stderr)
 }
 
 func runWithClient(client githubClient, args []string, stdin io.Reader, stdout, stderr io.Writer) int {

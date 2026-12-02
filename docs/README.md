@@ -40,11 +40,11 @@ Start with the [specification template](templates/spec-template.md) and follow t
 | [Research context](specs/internal/dashboard/research.md) | `internal/dashboard/research.go` |
 | [Input validation](specs/internal/command/validation.md) | `internal/command/validation.go` |
 | [Dashboard fetching](specs/internal/command/get.md) | `internal/command/get.go`; exit handling in `internal/command/run.go` |
-| [Retries and partial results](specs/internal/command/retrieval.md) | `internal/command/retrieval.go` |
+| [Retries and partial results](specs/internal/command/retrieval.md) | `internal/command/retrieval.go`, `internal/github/retry.go` |
 | [Linked pull requests](specs/internal/command/pr.md) | `internal/command/pr.go` |
 | [Single pull request inspection](specs/internal/command/inspect-pr.md) | `internal/command/inspect_pr.go` |
-| [GitHub client](specs/internal/command/github_client.md) | `internal/command/github_issue.go`, `internal/command/github_client.go` |
-| [GitHub PR transport](specs/internal/command/github_pr.md) | `internal/command/github_pr.go` |
+| [GitHub client](specs/internal/github/client.md) | `internal/github/issue.go`, `internal/github/client.go` |
+| [GitHub PR transport](specs/internal/github/pr.md) | `internal/github/pr.go` |
 | [Version and build information](specs/internal/command/version.md) | `internal/command/version.go` |
 | [Offline Actions Summary](specs/internal/summary/render.md) | `internal/summary/render.go` |
 

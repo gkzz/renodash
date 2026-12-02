@@ -1,4 +1,5 @@
-package command
+// Package github handles requests to the GitHub API.
+package github
 
 import (
 	"context"
@@ -13,24 +14,17 @@ import (
 	"time"
 )
 
-// githubClient provides the GitHub operations used by the CLI.
-// Callers own request deadlines and response validation.
-type githubClient interface {
-	FetchIssue(context.Context, string, int) ([]byte, error)
-	FetchPR(context.Context, string, int) ([]byte, error)
-	FetchPRWithRequiredChecks(context.Context, string, int) ([]byte, error)
-}
-
 const githubAuthError = "GitHub authentication failed; set GH_TOKEN or GITHUB_TOKEN, or run gh auth login"
 
-type githubHTTPClient struct {
+type Client struct {
 	now   func() time.Time
 	http  *http.Client
 	mu    sync.Mutex
 	token string
 }
 
-func newGitHubHTTPClient() *githubHTTPClient {
+// NewClient creates a client with the production GitHub transport.
+func NewClient(now func() time.Time) *Client {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.Proxy = nil
 	// HTTP/2 debug logging can print the Authorization header.
@@ -41,7 +35,7 @@ func newGitHubHTTPClient() *githubHTTPClient {
 		transport.TLSClientConfig = new(tls.Config)
 	}
 	transport.TLSClientConfig.NextProtos = []string{"http/1.1"}
-	return &githubHTTPClient{now: time.Now, http: &http.Client{
+	return &Client{now: now, http: &http.Client{
 		Transport: transport,
 		CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse
@@ -49,7 +43,7 @@ func newGitHubHTTPClient() *githubHTTPClient {
 	}}
 }
 
-func (c *githubHTTPClient) credentials(ctx context.Context) (string, error) {
+func (c *Client) credentials(ctx context.Context) (string, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := ctx.Err(); err != nil {
