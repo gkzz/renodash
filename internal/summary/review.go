@@ -5,18 +5,19 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"net/url"
-	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
+
+	"github.com/gkzz/renodash/internal/github"
 )
 
 type reviewSnapshot struct {
 	Source *struct {
-		IssueURL    string `json:"issue_url"`
-		FetchedAt   string `json:"fetched_at"`
-		IssueNumber int    `json:"issue_number"`
+		IssueURL       string `json:"issue_url"`
+		FetchedAt      string `json:"fetched_at"`
+		IssueNumber    int    `json:"issue_number"`
+		IssueUpdatedAt string `json:"issue_updated_at"`
 	} `json:"source"`
 	Items []struct {
 		Section, Action, Title, Branch string
@@ -49,8 +50,8 @@ type reviewPR struct {
 }
 
 type reviewCheck struct {
-	Name, Context, Conclusion, Status, State string
-	DetailsURL, TargetURL, StartedAt         string
+	Name, Context, Conclusion, Status, State       string
+	DetailsURL, TargetURL, StartedAt, WorkflowName string
 }
 
 // Disable automatic links, mentions, and strikethrough in user-controlled cells.
@@ -89,19 +90,28 @@ func RenderReview(r io.Reader, w io.Writer) error {
 	var report bytes.Buffer
 	fmt.Fprintln(&report, "## Renovate Dependency Dashboard review")
 	fmt.Fprintln(&report, "\nObservations from saved Dashboard JSON.")
-	fmt.Fprintf(&report, "\n- **Issue:** [#%d](%s)\n- **Dashboard fetched at:** %s\n- **Candidates:** %d\n- **Bulk actions:** %d\n- **Unknown controls:** %d\n",
+	fmt.Fprintf(&report, "\n- **Issue:** [#%d](%s)\n- **Dashboard fetched at:** %s\n- **Dashboard updated at:** %s\n- **Candidates:** %d\n- **Bulk actions:** %d\n- **Unknown controls:** %d\n",
 		snapshot.Source.IssueNumber, issueURL, reviewText(snapshot.Source.FetchedAt),
-		len(snapshot.Items), len(snapshot.BulkActions), len(snapshot.UnknownControls))
+		reviewProvenance(snapshot.Source.IssueUpdatedAt), len(snapshot.Items), len(snapshot.BulkActions), len(snapshot.UnknownControls))
 
 	fmt.Fprintln(&report, "\n### Update candidates")
 	if len(snapshot.Items) == 0 {
 		fmt.Fprintln(&report, "\nNo candidates.")
 	} else {
 		fmt.Fprintln(&report, "\n| Section | Action | Title | Checked | Branch | PR |\n| --- | --- | --- | --- | --- | --- |")
+		repo, _ := github.IssueRepository(snapshot.Source.IssueURL, snapshot.Source.IssueNumber)
+		invalidLinks := make(map[string]bool)
+		if snapshot.Retrieval != nil {
+			for _, failure := range snapshot.Retrieval.Errors {
+				if failure.Code == "invalid_link" {
+					invalidLinks[failure.Link] = true
+				}
+			}
+		}
 		for _, item := range snapshot.Items {
 			fmt.Fprintf(&report, "| %s | %s | %s | %s | %s | %s |\n",
 				reviewText(item.Section), reviewText(item.Action), reviewText(item.Title),
-				reviewFlag(item.Checked), reviewProvenance(item.Branch), reviewCandidatePR(item.PRLink, snapshot.Source.IssueURL))
+				reviewFlag(item.Checked), reviewProvenance(item.Branch), reviewCandidatePR(item.PRLink, repo, invalidLinks[item.PRLink]))
 		}
 	}
 	if err := renderReviewPRs(&report, snapshot.PullRequests); err != nil {
@@ -158,29 +168,12 @@ func renderReviewPRs(report *bytes.Buffer, prs *[]reviewPR) error {
 	return nil
 }
 
-var candidatePRPath = regexp.MustCompile(`^/[^/]+/[^/]+/pull/([0-9]+)$`)
-
-func reviewCandidatePR(raw, issueURL string) string {
-	destination := raw
-	if strings.HasPrefix(raw, "pull/") {
-		destination = "../" + raw
+func reviewCandidatePR(raw, repo string, invalid bool) string {
+	if repo == "" || invalid {
+		return reviewProvenance(raw)
 	}
-	target, err := url.Parse(destination)
+	destination, _, err := github.ResolveDashboardPRLink(raw, repo)
 	if err != nil {
-		return reviewProvenance(raw)
-	}
-	if strings.HasPrefix(destination, "../pull/") || (strings.HasPrefix(destination, "/") && !strings.HasPrefix(destination, "//")) {
-		base, _ := url.Parse(issueURL) // Already validated by RenderReview.
-		target = base.ResolveReference(target)
-		destination = target.String()
-	}
-
-	match := candidatePRPath.FindStringSubmatch(target.EscapedPath())
-	if match == nil {
-		return reviewProvenance(raw)
-	}
-	number, err := strconv.Atoi(match[1])
-	if err != nil || number <= 0 {
 		return reviewProvenance(raw)
 	}
 	if link, err := linkURL(destination); err == nil {
@@ -219,6 +212,9 @@ func reviewChecks(checks []reviewCheck) string {
 		if name == "" {
 			name = "Unnamed check"
 		}
+		if check.WorkflowName != "" {
+			name = check.WorkflowName + " / " + name
+		}
 		value := check.Conclusion
 		if value == "" {
 			value = check.State
@@ -250,8 +246,10 @@ func reviewOutcome(value string) string {
 	switch value {
 	case "SUCCESS":
 		outcome = "Success"
-	case "FAILURE", "ERROR", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED":
+	case "FAILURE", "ERROR", "TIMED_OUT", "STARTUP_FAILURE":
 		outcome = "Failure"
+	case "ACTION_REQUIRED":
+		outcome = "Action required"
 	case "CANCELLED":
 		outcome = "Cancelled"
 	case "NEUTRAL":

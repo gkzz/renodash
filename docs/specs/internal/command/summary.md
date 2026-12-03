@@ -11,17 +11,18 @@ Use `--help` or `-h` alone to print usage. Other arguments cause an error.
 
 ## Behavior
 
-The report shows the Dashboard fetch time, update candidates, and counts for bulk actions and unknown controls.
+The report shows the Dashboard fetch time, last update time, update candidates, and counts for bulk actions and unknown controls.
 Each candidate row shows its section, action, title, checkbox state, branch, and PR reference.
 Dashboard-relative PR links resolve against the saved issue URL.
-A clickable candidate link must use HTTP or HTTPS and have an `/OWNER/REPO/pull/NUMBER` path with a positive decimal number.
-Invalid candidate links appear as escaped text.
+Candidate links follow the same rules as `get`. They must point to a positive PR number in the Dashboard repository on HTTPS GitHub.
+Invalid candidate links and references marked `invalid_link` appear as escaped text.
 Each PR row shows its state, draft flag, mergeability, merge state, last update time, fetch time, head commit SHA, and observed checks.
-Missing checkbox states, branches, PR references, draft flags, merge observations, timestamps, and head SHAs show as “Not recorded”.
+Missing Dashboard update times, checkbox states, branches, PR references, draft flags, merge observations, timestamps, and head SHAs show as “Not recorded”.
 Omitted or null checks show as “Not retrieved”. An empty check list shows as “Unknown (no checks returned)”.
 Check outcomes distinguish success, failure, pending, and unknown.
 Other recognized outcomes have their own labels, such as “Skipped”.
 The report includes the observed value when available.
+When recorded, the workflow name appears before the check name.
 The report links to each check’s details when its URL is valid.
 If the link is unavailable, it shows the check start time when recorded.
 Check results describe the saved snapshot. The report reminds readers that check results are observations and provide no merge approval.

@@ -39,6 +39,21 @@ func TestSummaryCommand(t *testing.T) {
 			"| Wrong path | Not recorded | Not recorded | /gkzz/renodash/issues/12 |",
 			"invalid&#95;link",
 		}},
+		{name: "unsupported candidate PR links", input: `{` + source + `,"items":[
+			{"title":"Other host","pr_link":"https://example.invalid/gkzz/renodash/pull/12"},
+			{"title":"Other repo","pr_link":"/gkzz/other/pull/12"},
+			{"title":"HTTP","pr_link":"http://github.com/gkzz/renodash/pull/12"},
+			{"title":"Recorded invalid","pr_link":"../pull/12"}
+		],"retrieval":{"status":"partial","errors":[{"resource":"pull_request","link":"../pull/12","code":"invalid_link"}]}}`, want: []string{
+			"| Other host | Not recorded | Not recorded | https&#58;//example&#46;invalid/gkzz/renodash/pull/12 |",
+			"| Other repo | Not recorded | Not recorded | /gkzz/other/pull/12 |",
+			"| HTTP | Not recorded | Not recorded | http&#58;//github&#46;com/gkzz/renodash/pull/12 |",
+			"| Recorded invalid | Not recorded | Not recorded | &#46;&#46;/pull/12 |",
+		}},
+		{name: "malformed Dashboard repository path", input: `{` + strings.Replace(source, "/gkzz/renodash/", "/owner/../", 1) + `,"items":[{"title":"Relative PR","pr_link":"../pull/12"}]}`,
+			want: []string{"| Relative PR | Not recorded | Not recorded | &#46;&#46;/pull/12 |"}},
+		{name: "action required check", input: `{` + source + `,"pull_requests":[{` + pr + `,"checks":[{"name":"publish","conclusion":"ACTION_REQUIRED"}]}]}`,
+			want: []string{"publish: Action required (ACTION&#95;REQUIRED)"}},
 		{name: "merge observations", input: `{` + source + `,"pull_requests":[{` + pr + `,"is_draft":false,"mergeable":"CONFLICTING","merge_state_status":"BLOCKED","updated_at":"2026-12-03T00:03:00Z"},
 			{"number":13,"url":"https://github.com/gkzz/renodash/pull/13","title":"Missing draft","state":"OPEN"},
 			{"number":14,"url":"https://github.com/gkzz/renodash/pull/14","title":"Null draft","state":"OPEN","is_draft":null},
@@ -52,7 +67,7 @@ func TestSummaryCommand(t *testing.T) {
 		}},
 		{name: "invalid later PR URL", input: `{` + source + `,"pull_requests":[{` + pr + `},{"number":13,"url":"javascript:alert(1)"}]}`, fail: true},
 		{name: "empty", input: `{` + source + `,"items":[],"pull_requests":[]}`, want: []string{"No candidates", "No PR observations"}},
-		{name: "absent metadata", input: `{` + source + `,"items":[]}`, want: []string{"PR metadata was not retrieved"}},
+		{name: "absent metadata", input: `{` + source + `,"items":[]}`, want: []string{"PR metadata was not retrieved", "**Dashboard updated at:** Not recorded"}},
 		{name: "missing checks", input: `{` + source + `,"pull_requests":[{` + pr + `}]}`, want: []string{"Not retrieved"}},
 		{name: "empty checks", input: `{` + source + `,"pull_requests":[{` + pr + `,"checks":[]}]}`, want: []string{"Unknown (no checks returned)"}},
 		{name: "distinct check runs", input: `{` + source + `,"pull_requests":[{` + pr + `,"checks":[
@@ -118,3 +133,22 @@ func TestSummaryCommandWriteError(t *testing.T) {
 type summaryWriter struct{ err error }
 
 func (w summaryWriter) Write([]byte) (int, error) { return 0, w.err }
+
+func TestOfflineGetToReviewSummary(t *testing.T) {
+	h := newHarness(t)
+	data, stderr, err := h.run(t, "", nil)
+	if err != nil || stderr != "" {
+		t.Fatalf("get: %v stderr=%q", err, stderr)
+	}
+	report, stderr, err := h.run(t, "", bytes.NewReader(data), "summary")
+	if err != nil || stderr != "" {
+		t.Fatalf("summary: %v stderr=%q", err, stderr)
+	}
+	assertContains(t, string(report),
+		"**Dashboard updated at:** 2026-11-12T23:51:41Z",
+		"| false | renovate/fixture-53 | [&#46;&#46;/pull/53](https://github.com/gkzz/renodash/pull/53) |",
+		"[#53](https://github.com/gkzz/renodash/pull/53)",
+		"Test / test: Success (SUCCESS)",
+		"renovate/stability-days: Success (SUCCESS) [details](https://docs.renovatebot.com/key-concepts/minimum-release-age/)",
+	)
+}

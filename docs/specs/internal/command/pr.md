@@ -21,6 +21,10 @@ For repository `gkzz/example`, these forms identify PR 33:
 | Root-relative | `/gkzz/example/pull/33` |
 | Absolute | `https://github.com/gkzz/example/pull/33` |
 
+Before resolving any of these links, check that the Dashboard repository has exactly two nonempty path segments.
+Reject the dot segments `.` and `..`.
+Reject a backslash or percent sign in either segment.
+This also rejects percent-encoded dots and path separators such as `%2F` and `%5C`.
 Expand the two relative prefixes using the Dashboard repository.
 Prefix a single leading slash with `https://github.com`; do not expand protocol-relative links beginning with `//`.
 Then apply these rules to the parsed URL:
@@ -40,7 +44,7 @@ Do not decode escaped path characters to make the repository or number match.
 Trailing slashes, extra path segments, signs, whitespace, and escaped digits fail.
 Leading zeroes are accepted: `../pull/0033` resolves to integer 33.
 The upper bound depends on the executable's `int` width; this validator does not impose a separate GitHub PR-number limit.
-Repository syntax is governed by the [input validation specification](validation.md), not revalidated here.
+Command arguments follow the [input validation specification](validation.md).
 
 For example, `https://github.com/GKZZ/example/pull/33` matches `gkzz/example`.
 A different repository, another host, `http`, or `../pull/33/files` fails.
