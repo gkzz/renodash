@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/url"
 	"strconv"
 	"strings"
 	"unicode"
@@ -86,20 +87,34 @@ func RenderReview(r io.Reader, w io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("issue URL: %w", err)
 	}
+	repo, ok := github.IssueRepository(snapshot.Source.IssueURL, snapshot.Source.IssueNumber)
+	if !ok {
+		// linkURL already validated the source URL.
+		issue, _ := url.Parse(snapshot.Source.IssueURL)
+		if strings.EqualFold(strings.TrimSuffix(issue.Hostname(), "."), "github.com") {
+			return fmt.Errorf("issue URL does not identify GitHub issue %d", snapshot.Source.IssueNumber)
+		}
+	}
+	candidateCount := "Not recorded"
+	if snapshot.Items != nil {
+		candidateCount = strconv.Itoa(len(snapshot.Items))
+	}
 
 	var report bytes.Buffer
 	fmt.Fprintln(&report, "## Renovate Dependency Dashboard review")
 	fmt.Fprintln(&report, "\nObservations from saved Dashboard JSON.")
-	fmt.Fprintf(&report, "\n- **Issue:** [#%d](%s)\n- **Dashboard fetched at:** %s\n- **Dashboard updated at:** %s\n- **Candidates:** %d\n- **Bulk actions:** %d\n- **Unknown controls:** %d\n",
+	fmt.Fprintf(&report, "\n- **Issue:** [#%d](%s)\n- **Dashboard fetched at:** %s\n- **Dashboard updated at:** %s\n- **Candidates:** %s\n- **Bulk actions:** %d\n- **Unknown controls:** %d\n",
 		snapshot.Source.IssueNumber, issueURL, reviewText(snapshot.Source.FetchedAt),
-		reviewProvenance(snapshot.Source.IssueUpdatedAt), len(snapshot.Items), len(snapshot.BulkActions), len(snapshot.UnknownControls))
+		reviewProvenance(snapshot.Source.IssueUpdatedAt), candidateCount, len(snapshot.BulkActions), len(snapshot.UnknownControls))
 
 	fmt.Fprintln(&report, "\n### Update candidates")
-	if len(snapshot.Items) == 0 {
+	switch {
+	case snapshot.Items == nil:
+		fmt.Fprintln(&report, "\nCandidates not recorded.")
+	case len(snapshot.Items) == 0:
 		fmt.Fprintln(&report, "\nNo candidates.")
-	} else {
+	default:
 		fmt.Fprintln(&report, "\n| Section | Action | Title | Checked | Branch | PR |\n| --- | --- | --- | --- | --- | --- |")
-		repo, _ := github.IssueRepository(snapshot.Source.IssueURL, snapshot.Source.IssueNumber)
 		invalidLinks := make(map[string]bool)
 		if snapshot.Retrieval != nil {
 			for _, failure := range snapshot.Retrieval.Errors {
@@ -114,7 +129,7 @@ func RenderReview(r io.Reader, w io.Writer) error {
 				reviewFlag(item.Checked), reviewProvenance(item.Branch), reviewCandidatePR(item.PRLink, repo, invalidLinks[item.PRLink]))
 		}
 	}
-	if err := renderReviewPRs(&report, snapshot.PullRequests); err != nil {
+	if err := renderReviewPRs(&report, snapshot.PullRequests, repo); err != nil {
 		return err
 	}
 	fmt.Fprintln(&report, "\nCheck results are observations, not merge approval.")
@@ -140,7 +155,7 @@ func RenderReview(r io.Reader, w io.Writer) error {
 	return nil
 }
 
-func renderReviewPRs(report *bytes.Buffer, prs *[]reviewPR) error {
+func renderReviewPRs(report *bytes.Buffer, prs *[]reviewPR, repo string) error {
 	fmt.Fprintln(report, "\n### Linked pull requests")
 	if prs == nil {
 		fmt.Fprintln(report, "\nPR metadata was not retrieved.")
@@ -156,7 +171,18 @@ func renderReviewPRs(report *bytes.Buffer, prs *[]reviewPR) error {
 		if pr.Number <= 0 {
 			return fmt.Errorf("missing PR number")
 		}
-		prURL, err := linkURL(pr.URL)
+		rawURL := pr.URL
+		if repo != "" {
+			resolved, number, err := github.ResolveDashboardPRLink(rawURL, repo)
+			if err != nil {
+				return fmt.Errorf("PR %d URL: %w", pr.Number, err)
+			}
+			if number != pr.Number {
+				return fmt.Errorf("PR %d URL identifies PR %d", pr.Number, number)
+			}
+			rawURL = resolved
+		}
+		prURL, err := linkURL(rawURL)
 		if err != nil {
 			return fmt.Errorf("PR %d URL: %w", pr.Number, err)
 		}

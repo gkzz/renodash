@@ -49,9 +49,10 @@ Serialize the parsed URL, then encode these Markdown delimiters:
 | `<`, `>` | `%3C`, `%3E` |
 | Backslash | `%5C` |
 | Pipe | `%7C` |
-| `[`, `]` | `%5B`, `%5D` |
+| `[`, `]` outside the IPv6 host | `%5B`, `%5D` |
 | Backtick | `%60` |
 
+Preserve the brackets around an IPv6 host. Encode brackets in the path, query, and fragment.
 Existing percent-encoded whitespace, such as `%20`, is accepted.
 These rules differ from PR link resolution during [Dashboard fetching](../command/get.md), which restricts fetched links to the Dashboard's GitHub repository.
 
