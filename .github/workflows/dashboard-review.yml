@@ -9,7 +9,7 @@ on:
         type: string
       require_ci_evidence:
         description: >-
-          For live permission validation, require a named GitHub Actions check
+          For live permission validation, require a GitHub Actions check
           run and a commit status across the linked pull requests.
         default: false
         type: boolean
@@ -30,7 +30,7 @@ jobs:
         uses: actions/checkout@v7.0.1
         with:
           repository: gkzz/renodash
-          ref: f294351954bdaf2758ed7373ac20f627e8d363ee
+          ref: eb543a1d325a5c9bcdd9543a1012df007b873cc6
           persist-credentials: false
 
       - name: Build renodash
@@ -55,7 +55,7 @@ jobs:
           if [[ "$REQUIRE_CI_EVIDENCE" == true ]]; then
             "$RUNNER_TEMP/renodash" get "$target" > /dev/null
           fi
-          "$RUNNER_TEMP/renodash" get --with-pr-metadata "$target" > "$RUNNER_TEMP/dashboard-with-prs.json"
+          "$RUNNER_TEMP/renodash" get --with-pr-metadata --without-workflow-name "$target" > "$RUNNER_TEMP/dashboard-with-prs.json"
 
       - name: Publish the review
         shell: bash
@@ -74,7 +74,7 @@ jobs:
         shell: bash
         run: |
           snapshot="$RUNNER_TEMP/dashboard-with-prs.json"
-          jq -e 'any(.pull_requests[]?.checks[]?; .__typename == "CheckRun" and (.workflowName // "") != "")' "$snapshot" > /dev/null ||
-            { echo 'No GitHub Actions check run with a workflow name was observed.' >&2; exit 1; }
+          jq -e 'any(.pull_requests[]?.checks[]?; .__typename == "CheckRun" and .appSlug == "github-actions")' "$snapshot" > /dev/null ||
+            { echo 'No GitHub Actions check run was observed.' >&2; exit 1; }
           jq -e 'any(.pull_requests[]?.checks[]?; .__typename == "StatusContext")' "$snapshot" > /dev/null ||
             { echo 'No commit status was observed.' >&2; exit 1; }
