@@ -5,12 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/url"
-	"strconv"
-	"strings"
 	"time"
 
 	dashpkg "github.com/gkzz/renodash/internal/dashboard"
+	"github.com/gkzz/renodash/internal/github"
 )
 
 // Keep GitHub's check fields unchanged: CheckRun and StatusContext use different
@@ -29,37 +27,9 @@ type pullRequestMetadata struct {
 	Checks           []json.RawMessage `json:"checks"`
 }
 
-// Resolve only GitHub PR links in the Dashboard's repository. Never pass a
-// Dashboard-supplied host or URL as an API destination.
 func linkedPRNumber(link, repo string) (int, error) {
-	path := link
-	if strings.HasPrefix(path, "../pull/") {
-		path = "/" + repo + strings.TrimPrefix(path, "..")
-	} else if strings.HasPrefix(path, "pull/") {
-		path = "/" + repo + "/" + path
-	}
-	if strings.HasPrefix(path, "/") && !strings.HasPrefix(path, "//") {
-		path = "https://github.com" + path
-	}
-	u, err := url.Parse(path)
-	if err != nil || u.Scheme != "https" || !strings.EqualFold(u.Host, "github.com") ||
-		u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
-		return 0, fmt.Errorf("unsupported PR link %q", link)
-	}
-	prefix, numberText, ok := strings.Cut(u.EscapedPath(), "/pull/")
-	if !ok || !strings.EqualFold(prefix, "/"+repo) || numberText == "" {
-		return 0, fmt.Errorf("unsupported PR link %q", link)
-	}
-	for _, c := range numberText {
-		if c < '0' || c > '9' {
-			return 0, fmt.Errorf("invalid PR number in %q", link)
-		}
-	}
-	number, err := strconv.Atoi(numberText)
-	if err != nil || number <= 0 {
-		return 0, fmt.Errorf("invalid PR number in %q", link)
-	}
-	return number, nil
+	_, number, err := github.ResolveDashboardPRLink(link, repo)
+	return number, err
 }
 
 func fetchPullRequests(ctx context.Context, client githubClient, repo string, items []dashpkg.Item) ([]pullRequestMetadata, error) {

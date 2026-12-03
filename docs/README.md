@@ -46,6 +46,7 @@ Start with the [specification template](templates/spec-template.md) and follow t
 | [GitHub client](specs/internal/github/client.md) | `internal/github/issue.go`, `internal/github/client.go` |
 | [GitHub PR transport](specs/internal/github/pr.md) | `internal/github/pr.go` |
 | [Version and build information](specs/internal/command/version.md) | `internal/command/version.go` |
+| [Dashboard summary command](specs/internal/command/summary.md) | `internal/command/run.go`, `internal/summary/review.go` |
 | [Offline Actions Summary](specs/internal/summary/render.md) | `internal/summary/render.go` |
 
 ## Agent-assisted development

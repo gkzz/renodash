@@ -8,7 +8,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"net/url"
 	"os"
 	"os/signal"
 	"strings"
@@ -16,6 +15,7 @@ import (
 	"time"
 
 	dashpkg "github.com/gkzz/renodash/internal/dashboard"
+	"github.com/gkzz/renodash/internal/github"
 )
 
 type issueSource struct {
@@ -159,15 +159,8 @@ func matchesIssueURL(rawURL, repo string, number int) bool {
 }
 
 func issueRepositoryFromURL(rawURL, repo string, number int) (string, bool) {
-	u, err := url.Parse(rawURL)
-	if err != nil || u.Scheme != "https" || !strings.EqualFold(u.Host, "github.com") || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.Opaque != "" {
-		return "", false
-	}
-	pathRepo, ok := strings.CutSuffix(u.EscapedPath(), fmt.Sprintf("/issues/%d", number))
-	if !ok || !strings.EqualFold(pathRepo, "/"+repo) {
-		return "", false
-	}
-	return strings.TrimPrefix(pathRepo, "/"), true
+	canonical, ok := github.IssueRepository(rawURL, number)
+	return canonical, ok && strings.EqualFold(canonical, repo)
 }
 
 // fetchIssue owns the issue request budget, independently of later PR requests.
