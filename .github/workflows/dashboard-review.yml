@@ -8,7 +8,9 @@ on:
         required: true
         type: string
       require_ci_evidence:
-        description: Require an Actions check run and a commit status
+        description: >-
+          For live permission validation, require a named GitHub Actions check
+          run and a commit status across the linked pull requests.
         default: false
         type: boolean
 
@@ -41,6 +43,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           DASHBOARD_ISSUE: ${{ inputs.dashboard_issue }}
+          REQUIRE_CI_EVIDENCE: ${{ inputs.require_ci_evidence }}
         run: |
           if [[ ! "$DASHBOARD_ISSUE" =~ ^[1-9][0-9]*$ ]]; then
             echo 'Enter a positive Dashboard issue number.' >&2
@@ -48,15 +51,23 @@ jobs:
           fi
 
           target="$GITHUB_REPOSITORY#$DASHBOARD_ISSUE"
-          "$RUNNER_TEMP/renodash" get "$target" > "$RUNNER_TEMP/dashboard.json"
+          # Also exercise the plain Dashboard lookup during the permission pilot.
+          if [[ "$REQUIRE_CI_EVIDENCE" == true ]]; then
+            "$RUNNER_TEMP/renodash" get "$target" > /dev/null
+          fi
           "$RUNNER_TEMP/renodash" get --with-pr-metadata "$target" > "$RUNNER_TEMP/dashboard-with-prs.json"
 
       - name: Publish the review
         shell: bash
         run: |
           snapshot="$RUNNER_TEMP/dashboard-with-prs.json"
-          "$RUNNER_TEMP/renodash" summary < "$snapshot" > "$RUNNER_TEMP/dashboard-review.md"
-          cat "$RUNNER_TEMP/dashboard-review.md" >> "$GITHUB_STEP_SUMMARY"
+          report="$RUNNER_TEMP/dashboard-review.md"
+          "$RUNNER_TEMP/renodash" summary < "$snapshot" > "$report"
+          if (( $(wc -c < "$report") > 1048576 )); then
+            echo "The Dashboard review exceeds the 1 MiB GitHub Job Summary limit." >&2
+            exit 1
+          fi
+          cat "$report" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Verify CI evidence
         if: inputs.require_ci_evidence
