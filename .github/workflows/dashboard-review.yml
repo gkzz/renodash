@@ -1,0 +1,69 @@
+name: Live Renovate Dashboard review
+
+on:
+  workflow_call:
+    inputs:
+      dashboard_issue:
+        description: Dependency Dashboard issue number in this repository
+        required: true
+        type: string
+      require_ci_evidence:
+        description: Require an Actions check run and a commit status
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+  checks: read
+  statuses: read
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out renodash
+        uses: actions/checkout@v7.0.1
+        with:
+          repository: gkzz/renodash
+          ref: f294351954bdaf2758ed7373ac20f627e8d363ee
+          persist-credentials: false
+
+      - name: Build renodash
+        env:
+          GOTOOLCHAIN: go1.27.4
+        run: go build -o "$RUNNER_TEMP/renodash" .
+
+      - name: Fetch Dashboard and linked PR metadata
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DASHBOARD_ISSUE: ${{ inputs.dashboard_issue }}
+        run: |
+          if [[ ! "$DASHBOARD_ISSUE" =~ ^[1-9][0-9]*$ ]]; then
+            echo 'Enter a positive Dashboard issue number.' >&2
+            exit 1
+          fi
+
+          target="$GITHUB_REPOSITORY#$DASHBOARD_ISSUE"
+          "$RUNNER_TEMP/renodash" get "$target" > "$RUNNER_TEMP/dashboard.json"
+          "$RUNNER_TEMP/renodash" get --with-pr-metadata "$target" > "$RUNNER_TEMP/dashboard-with-prs.json"
+
+      - name: Publish the review
+        shell: bash
+        run: |
+          snapshot="$RUNNER_TEMP/dashboard-with-prs.json"
+          "$RUNNER_TEMP/renodash" summary < "$snapshot" > "$RUNNER_TEMP/dashboard-review.md"
+          cat "$RUNNER_TEMP/dashboard-review.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify CI evidence
+        if: inputs.require_ci_evidence
+        shell: bash
+        run: |
+          snapshot="$RUNNER_TEMP/dashboard-with-prs.json"
+          jq -e 'any(.pull_requests[]?.checks[]?; .__typename == "CheckRun" and (.workflowName // "") != "")' "$snapshot" > /dev/null ||
+            { echo 'No GitHub Actions check run with a workflow name was observed.' >&2; exit 1; }
+          jq -e 'any(.pull_requests[]?.checks[]?; .__typename == "StatusContext")' "$snapshot" > /dev/null ||
+            { echo 'No commit status was observed.' >&2; exit 1; }
