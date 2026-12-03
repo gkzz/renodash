@@ -33,13 +33,15 @@ func defaultRetryPolicy(now func() time.Time) retryPolicy {
 	return retryPolicy{now: now, RetryPolicy: github.DefaultRetryPolicy()}
 }
 
-func retryPR(ctx context.Context, client githubClient, repo string, number int, policy retryPolicy) ([]byte, int, error) {
+type prFetcher func(context.Context, string, int) ([]byte, error)
+
+func retryPR(ctx context.Context, fetch prFetcher, repo string, number int, policy retryPolicy) ([]byte, int, error) {
 	return policy.Do(ctx, func(ctx context.Context) ([]byte, error) {
-		return fetchPR(ctx, client, repo, number)
+		return fetchPR(ctx, fetch, repo, number)
 	})
 }
 
-func collectPullRequests(ctx context.Context, client githubClient, repo string, items []dashpkg.Item, partial bool, policy retryPolicy) ([]pullRequestMetadata, retrievalResult, error) {
+func collectPullRequests(ctx context.Context, fetch prFetcher, repo string, items []dashpkg.Item, partial bool, policy retryPolicy) ([]pullRequestMetadata, retrievalResult, error) {
 	prs := []pullRequestMetadata{}
 	retrieval := retrievalResult{Status: "complete", Errors: []retrievalError{}}
 	seen := map[int]bool{}
@@ -74,7 +76,7 @@ func collectPullRequests(ctx context.Context, client githubClient, repo string, 
 			fail(skipped)
 			continue
 		}
-		data, attempts, err := retryPR(ctx, client, repo, number, policy)
+		data, attempts, err := retryPR(ctx, fetch, repo, number, policy)
 		if ctx.Err() != nil {
 			return nil, retrieval, ctx.Err()
 		}

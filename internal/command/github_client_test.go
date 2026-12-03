@@ -23,6 +23,10 @@ func (f fakeGitHubClient) FetchPR(ctx context.Context, repo string, number int) 
 	return f.prFn(ctx, repo, number)
 }
 
+func (f fakeGitHubClient) FetchPRWithoutWorkflowName(ctx context.Context, repo string, number int) ([]byte, error) {
+	return f.FetchPR(ctx, repo, number)
+}
+
 func (f fakeGitHubClient) FetchPRWithRequiredChecks(ctx context.Context, repo string, number int) ([]byte, error) {
 	return f.FetchPR(ctx, repo, number)
 }
@@ -51,7 +55,9 @@ func TestFetchRejectsLateSuccess(t *testing.T) {
 				client := fakeGitHubClient{issueFn: callback, prFn: callback}
 				fetch := fetchIssue
 				if operation == "PR" {
-					fetch = fetchPR
+					fetch = func(ctx context.Context, client githubClient, repo string, number int) ([]byte, error) {
+						return fetchPR(ctx, client.FetchPR, repo, number)
+					}
 				}
 				data, err := fetch(parent, client, "owner/repo", 4)
 				if !errors.Is(err, want) || data != nil || request.Err() == nil {

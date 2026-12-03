@@ -18,6 +18,7 @@ import (
 type githubClient interface {
 	FetchIssue(context.Context, string, int) ([]byte, error)
 	FetchPR(context.Context, string, int) ([]byte, error)
+	FetchPRWithoutWorkflowName(context.Context, string, int) ([]byte, error)
 	FetchPRWithRequiredChecks(context.Context, string, int) ([]byte, error)
 }
 
@@ -41,7 +42,7 @@ func runWithClock(client githubClient, now func() time.Time, args []string, stdi
 
 func execute(client githubClient, now func() time.Time, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
-		_, err := fmt.Fprintln(stdout, "Usage: renodash parse [--format json]\n       renodash get [--with-pr-metadata [--allow-partial]] [--stdin | OWNER/REPO#ISSUE_NUMBER]\n       "+inspectPRUsage+"\n       renodash summary\n       renodash version\n\nParse standard input or fetch and parse a GitHub issue.\nUse summary to render saved Dashboard JSON as Markdown.\nUse version to show build information.")
+		_, err := fmt.Fprintln(stdout, "Usage: renodash parse [--format json]\n       renodash get [--with-pr-metadata [--allow-partial] [--without-workflow-name]] [--stdin | OWNER/REPO#ISSUE_NUMBER]\n       "+inspectPRUsage+"\n       renodash summary\n       renodash version\n\nParse standard input or fetch and parse a GitHub issue.\nUse summary to render saved Dashboard JSON as Markdown.\nUse version to show build information.")
 		return err
 	}
 	if len(args) == 0 {

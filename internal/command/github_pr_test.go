@@ -101,7 +101,7 @@ func TestHTTPPRForbiddenPartialCollection(t *testing.T) {
 				}
 				return []byte(`{"number":` + strconv.Itoa(n) + `,"url":"https://github.com/owner/repo/pull/` + strconv.Itoa(n) + `","state":"OPEN","headRefOid":"a","updatedAt":"time"}`), nil
 			}}
-			prs, r, err := collectPullRequests(context.Background(), collector, "owner/repo", []dashpkg.Item{{PRLink: "pull/1"}, {PRLink: "pull/2"}, {PRLink: "pull/3"}}, true, defaultRetryPolicy(time.Now))
+			prs, r, err := collectPullRequests(context.Background(), collector.FetchPR, "owner/repo", []dashpkg.Item{{PRLink: "pull/1"}, {PRLink: "pull/2"}, {PRLink: "pull/3"}}, true, defaultRetryPolicy(time.Now))
 			if err != nil || len(prs) != tc.wantPRs || prs[0].Number != 1 || calls != tc.wantCalls || r.Status != "partial" || len(r.Errors) != tc.wantErrors {
 				t.Fatalf("prs=%+v retrieval=%+v calls=%d err=%v", prs, r, calls, err)
 			}
@@ -142,7 +142,7 @@ func TestPartialPRAfterTimeout(t *testing.T) {
 				}}
 				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 				defer cancel()
-				_, got, err := collectPullRequests(ctx, client, "Owner/Repo",
+				_, got, err := collectPullRequests(ctx, client.FetchPR, "Owner/Repo",
 					[]dashpkg.Item{{PRLink: "pull/4"}, {PRLink: "pull/5"}}, true, defaultRetryPolicy(time.Now))
 				wantSecond := retrievalError{Resource: "pull_request", Repository: "Owner/Repo", Number: 5, Code: "not_found_or_inaccessible", Attempts: 1}
 				wantCalls := make([]int, tc.attempts)
@@ -177,7 +177,7 @@ func TestHTTPPRPartialStopsAfterExhaustedRateLimit(t *testing.T) {
 		waits = append(waits, duration)
 		return nil
 	}
-	prs, retrieval, err := collectPullRequests(context.Background(), client, "Owner/Repo",
+	prs, retrieval, err := collectPullRequests(context.Background(), client.FetchPR, "Owner/Repo",
 		[]dashpkg.Item{{PRLink: "pull/4"}, {PRLink: "pull/5"}, {PRLink: "pull/6"}}, true, policy)
 	if err != nil || len(prs) != 1 || prs[0].Number != 4 || retrieval.Status != "partial" {
 		t.Fatalf("prs=%+v retrieval=%+v err=%v", prs, retrieval, err)

@@ -8,6 +8,7 @@ and [JSON and parsing](../dashboard/dashboard.md) for output fields and Dashboar
 
 | Option | Rule |
 | --- | --- |
+| `--without-workflow-name` | Require `--with-pr-metadata`; omit workflow names and include `appSlug` for CheckRun entries when available |
 | `--stdin` | Read one target from stdin instead of a positional argument |
 | `--allow-partial` | Require `--with-pr-metadata`; keep successful PRs after another PR fails |
 

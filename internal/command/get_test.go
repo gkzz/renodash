@@ -456,3 +456,11 @@ func TestGetStdinPlainAndFailures(t *testing.T) {
 type errorReader struct{}
 
 func (errorReader) Read([]byte) (int, error) { return 0, errors.New("input failed") }
+
+func TestGetWithoutWorkflowNameRequiresPRMetadata(t *testing.T) {
+	var out, diagnostic strings.Builder
+	err := executeGet(fakeGitHubClient{}, []string{"--without-workflow-name", "gkzz/example#4"}, &out, &diagnostic)
+	if err == nil || err.Error() != "--without-workflow-name requires --with-pr-metadata" {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}

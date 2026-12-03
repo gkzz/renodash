@@ -12,14 +12,15 @@ import (
 
 // Fetch the same check fields as gh pr view, with explicit HTTP metadata.
 // See https://github.com/cli/cli/blob/v2.97.0/api/query_builder.go.
-const prQuery = `query($owner:String!,$repo:String!,$number:Int!,$cursor:String,$includeRequired:Boolean=false){repository(owner:$owner,name:$repo){pullRequest(number:$number){number url state title isDraft headRefOid baseRefName @include(if:$includeRequired) updatedAt mergeable mergeStateStatus commits(last:1){nodes{commit{oid statusCheckRollup{contexts(first:100,after:$cursor){nodes{__typename ... on StatusContext{context state targetUrl createdAt description isRequired(pullRequestNumber:$number) @include(if:$includeRequired)} ... on CheckRun{name checkSuite{workflowRun{workflow{name}}} status conclusion startedAt completedAt detailsUrl isRequired(pullRequestNumber:$number) @include(if:$includeRequired)}} pageInfo{hasNextPage endCursor}}}}}}}}}`
+const prQuery = `query($owner:String!,$repo:String!,$number:Int!,$cursor:String,$includeRequired:Boolean=false,$withoutWorkflowName:Boolean=false){repository(owner:$owner,name:$repo){pullRequest(number:$number){number url state title isDraft headRefOid baseRefName @include(if:$includeRequired) updatedAt mergeable mergeStateStatus commits(last:1){nodes{commit{oid statusCheckRollup{contexts(first:100,after:$cursor){nodes{__typename ... on StatusContext{context state targetUrl createdAt description isRequired(pullRequestNumber:$number) @include(if:$includeRequired)} ... on CheckRun{name checkSuite{workflowRun @skip(if:$withoutWorkflowName){workflow{name}} app @include(if:$withoutWorkflowName){slug}} status conclusion startedAt completedAt detailsUrl isRequired(pullRequestNumber:$number) @include(if:$includeRequired)}} pageInfo{hasNextPage endCursor}}}}}}}}}`
 
 type graphQLVariables struct {
-	Owner           string `json:"owner"`
-	Repo            string `json:"repo"`
-	Number          int    `json:"number"`
-	Cursor          string `json:"cursor,omitempty"`
-	IncludeRequired bool   `json:"includeRequired,omitempty"`
+	Owner               string `json:"owner"`
+	Repo                string `json:"repo"`
+	Number              int    `json:"number"`
+	Cursor              string `json:"cursor,omitempty"`
+	IncludeRequired     bool   `json:"includeRequired,omitempty"`
+	WithoutWorkflowName bool   `json:"withoutWorkflowName,omitempty"`
 }
 
 type graphQLRequest struct {
@@ -43,14 +44,18 @@ func (c *Client) fetchPRPage(ctx context.Context, token string, variables graphQ
 }
 
 func (c *Client) FetchPR(ctx context.Context, repo string, number int) ([]byte, error) {
-	return c.fetchPR(ctx, repo, number, false)
+	return c.fetchPR(ctx, repo, number, false, false)
 }
 
 func (c *Client) FetchPRWithRequiredChecks(ctx context.Context, repo string, number int) ([]byte, error) {
-	return c.fetchPR(ctx, repo, number, true)
+	return c.fetchPR(ctx, repo, number, true, false)
 }
 
-func (c *Client) fetchPR(ctx context.Context, repo string, number int, includeRequired bool) ([]byte, error) {
+func (c *Client) FetchPRWithoutWorkflowName(ctx context.Context, repo string, number int) ([]byte, error) {
+	return c.fetchPR(ctx, repo, number, false, true)
+}
+
+func (c *Client) fetchPR(ctx context.Context, repo string, number int, includeRequired, withoutWorkflowName bool) ([]byte, error) {
 	token, err := c.credentials(ctx)
 	if err != nil {
 		return nil, err
@@ -63,7 +68,7 @@ func (c *Client) fetchPR(ctx context.Context, repo string, number int, includeRe
 	var baseRef string
 	for {
 		body, header, err := c.fetchPRPage(ctx, token, graphQLVariables{
-			Owner: owner, Repo: name, Number: number, Cursor: cursor, IncludeRequired: includeRequired,
+			Owner: owner, Repo: name, Number: number, Cursor: cursor, IncludeRequired: includeRequired, WithoutWorkflowName: withoutWorkflowName,
 		})
 		if err != nil {
 			return nil, err
@@ -167,7 +172,7 @@ func (c *Client) fetchPR(ctx context.Context, repo string, number int, includeRe
 	if checks == nil {
 		checks = []json.RawMessage{}
 	}
-	normalized, err := normalizeChecks(checks, includeRequired)
+	normalized, err := normalizeChecks(checks, includeRequired, withoutWorkflowName)
 	if err != nil {
 		return nil, err
 	}
@@ -182,7 +187,7 @@ func (c *Client) fetchPR(ctx context.Context, repo string, number int, includeRe
 
 // Match the JSON exported by gh pr view, rather than exposing GraphQL nodes.
 // See https://github.com/cli/cli/blob/v2.97.0/api/export_pr.go.
-func normalizeChecks(nodes []json.RawMessage, includeRequired bool) ([]json.RawMessage, error) {
+func normalizeChecks(nodes []json.RawMessage, includeRequired, withoutWorkflowName bool) ([]json.RawMessage, error) {
 	checks := make([]json.RawMessage, 0, len(nodes))
 	for _, node := range nodes {
 		var c struct {
@@ -193,6 +198,7 @@ func normalizeChecks(nodes []json.RawMessage, includeRequired bool) ([]json.RawM
 			Context, State, TargetURL            string
 			CheckSuite                           struct {
 				WorkflowRun struct{ Workflow struct{ Name string } }
+				App         struct{ Slug string }
 			}
 		}
 		if err := json.Unmarshal(node, &c); err != nil {
@@ -201,7 +207,14 @@ func normalizeChecks(nodes []json.RawMessage, includeRequired bool) ([]json.RawM
 		var check map[string]any
 		switch c.Type {
 		case "CheckRun":
-			check = map[string]any{"__typename": c.Type, "name": c.Name, "workflowName": c.CheckSuite.WorkflowRun.Workflow.Name, "status": c.Status, "conclusion": c.Conclusion, "startedAt": c.StartedAt, "completedAt": c.CompletedAt, "detailsUrl": c.DetailsURL}
+			check = map[string]any{"__typename": c.Type, "name": c.Name, "status": c.Status, "conclusion": c.Conclusion, "startedAt": c.StartedAt, "completedAt": c.CompletedAt, "detailsUrl": c.DetailsURL}
+			if withoutWorkflowName {
+				if c.CheckSuite.App.Slug != "" {
+					check["appSlug"] = c.CheckSuite.App.Slug
+				}
+			} else {
+				check["workflowName"] = c.CheckSuite.WorkflowRun.Workflow.Name
+			}
 		case "StatusContext":
 			check = map[string]any{"__typename": c.Type, "context": c.Context, "state": c.State, "targetUrl": c.TargetURL, "startedAt": c.CreatedAt}
 		default:
