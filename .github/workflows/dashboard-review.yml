@@ -12,7 +12,10 @@ on:
         type: string
         default: ''
       upload_snapshot:
-        description: Upload the saved Dashboard JSON to the caller workflow run.
+        description: >-
+          Upload the fetched Dashboard JSON to the caller's workflow run.
+          The snapshot can include private PR metadata.
+          Artifact access and retention follow the caller repository's settings.
         default: false
         type: boolean
       require_ci_evidence:

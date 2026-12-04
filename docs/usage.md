@@ -208,6 +208,18 @@ List one repository and issue number per entry, and pass them through `with`.
 Use `fail-fast: false` so a failed review leaves the other matrix jobs running.
 Each job publishes its own Summary.
 
+#### Save the Dashboard snapshot
+
+Set `upload_snapshot: true` under `with` to save `dashboard-with-prs.json` as an artifact in the caller's workflow run.
+Snapshot uploads are off by default.
+The JSON includes Dashboard data and any linked PR metadata that the workflow retrieved, even when some PR requests fail.
+
+Anyone signed in to GitHub with read access to the caller repository can download the artifact.
+Before enabling uploads for a private target, confirm that the caller repository's readers may access the snapshot.
+The artifact uses the caller repository's Actions retention settings.
+See [GitHub's artifact access guide](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts)
+and [artifact retention settings](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/remove-workflow-artifacts#setting-the-retention-period-for-an-artifact).
+
 ### Filter candidates
 
 With `jq`, you can display just the candidates:
