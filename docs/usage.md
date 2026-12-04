@@ -165,6 +165,18 @@ If individual PR requests fail, the Job Summary shows the available observations
 Set `require_ci_evidence: true` to check permissions with a Dashboard that has both CI result types.
 This mode fails the job after publishing the summary if PR retrieval is incomplete or either CI result type is missing.
 
+#### Review Dashboards across repositories
+
+Set `dashboard_repository` to an `OWNER/REPO` value and pass the issue number in `dashboard_issue`.
+For an external repository, pass a read-only credential as the named `dashboard_token` secret.
+Grant the credential access to the target repository with the read permissions listed above.
+When the target is the caller repository, the workflow uses the caller's `GITHUB_TOKEN`.
+
+To review several Dashboards in one run, add `strategy.matrix.include` to the calling job.
+List one repository and issue number per entry, and pass them through `with`.
+Use `fail-fast: false` so a failed review leaves the other matrix jobs running.
+Each job publishes its own Summary.
+
 ### Filter candidates
 
 With `jq`, you can display just the candidates:

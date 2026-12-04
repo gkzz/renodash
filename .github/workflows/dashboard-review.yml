@@ -4,15 +4,23 @@ on:
   workflow_call:
     inputs:
       dashboard_issue:
-        description: Dependency Dashboard issue number in this repository
+        description: Dependency Dashboard issue number in the target repository
         required: true
         type: string
+      dashboard_repository:
+        description: Target repository as OWNER/REPO. Defaults to the caller repository.
+        type: string
+        default: ''
       require_ci_evidence:
         description: >-
           For live permission validation, require complete PR retrieval,
           a GitHub Actions check run, and a commit status.
         default: false
         type: boolean
+    secrets:
+      dashboard_token:
+        description: Read-only token for a target outside the caller repository
+        required: false
 
 permissions:
   contents: read
@@ -41,8 +49,10 @@ jobs:
       - name: Fetch Dashboard and linked PR metadata
         shell: bash
         env:
-          GH_TOKEN: ${{ github.token }}
+          CALLER_TOKEN: ${{ github.token }}
+          DASHBOARD_TOKEN: ${{ secrets.dashboard_token }}
           DASHBOARD_ISSUE: ${{ inputs.dashboard_issue }}
+          DASHBOARD_REPOSITORY: ${{ inputs.dashboard_repository }}
           REQUIRE_CI_EVIDENCE: ${{ inputs.require_ci_evidence }}
         run: |
           if [[ ! "$DASHBOARD_ISSUE" =~ ^[1-9][0-9]*$ ]]; then
@@ -50,7 +60,23 @@ jobs:
             exit 1
           fi
 
-          target="$GITHUB_REPOSITORY#$DASHBOARD_ISSUE"
+          repository="${DASHBOARD_REPOSITORY:-$GITHUB_REPOSITORY}"
+          if [[ ! "$repository" =~ ^[A-Za-z0-9_-]+/[A-Za-z0-9_.-]{1,100}$ ||
+                "${repository#*/}" == . || "${repository#*/}" == .. ]]; then
+            echo 'Enter a Dashboard repository as OWNER/REPO.' >&2
+            exit 1
+          fi
+
+          if [[ "${repository,,}" == "${GITHUB_REPOSITORY,,}" ]]; then
+            export GH_TOKEN="$CALLER_TOKEN"
+          elif [[ -n "${DASHBOARD_TOKEN//[[:space:]]/}" ]]; then
+            export GH_TOKEN="$DASHBOARD_TOKEN"
+          else
+            echo 'Pass the dashboard_token secret for a Dashboard outside the caller repository.' >&2
+            exit 1
+          fi
+
+          target="$repository#$DASHBOARD_ISSUE"
           # Also exercise the plain Dashboard lookup during the permission pilot.
           if [[ "$REQUIRE_CI_EVIDENCE" == true ]]; then
             "$RUNNER_TEMP/renodash" get "$target" > /dev/null
