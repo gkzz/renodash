@@ -30,7 +30,7 @@ jobs:
         uses: actions/checkout@v7.0.1
         with:
           repository: gkzz/renodash
-          ref: eb543a1d325a5c9bcdd9543a1012df007b873cc6
+          ref: 277992a559e9e665d3e1c1dc1d4fa0fd6bc019b9
           persist-credentials: false
 
       - name: Build renodash
