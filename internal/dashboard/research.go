@@ -97,12 +97,17 @@ var (
 	markdownLinkPattern = regexp.MustCompile(`\[([^\]]*)\]\([^\s)]+\)`)
 )
 
+// PlainTitle replaces inline Markdown links with their labels.
+func PlainTitle(title string) string {
+	return markdownLinkPattern.ReplaceAllString(title, "$1")
+}
+
 // enrichResearch only associates exact package names. Group names, aliases and
 // upstream repository URLs cannot be reliably inferred from Dashboard text.
 func enrichResearch(d *Dashboard, records []dependencyRecord) {
 	for i := range d.Items {
 		item := &d.Items[i]
-		plainTitle := markdownLinkPattern.ReplaceAllString(item.Title, "$1")
+		plainTitle := PlainTitle(item.Title)
 		match := updateTitlePattern.FindStringSubmatch(plainTitle)
 		if match == nil {
 			item.Research = groupedResearch(item.Title, records)
