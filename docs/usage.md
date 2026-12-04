@@ -167,10 +167,41 @@ This mode fails the job after publishing the summary if PR retrieval is incomple
 
 #### Review Dashboards across repositories
 
+> [!IMPORTANT]
+> Job Summaries appear in the caller repository and can contain information from private target repositories.
+> When reviewing a private repository, limit access to the workflow run and its report to the intended audience.
+>
+> The caller selects target repositories, configures token permissions, and controls report visibility.
+
 Set `dashboard_repository` to an `OWNER/REPO` value and pass the issue number in `dashboard_issue`.
-For an external repository, pass a read-only credential as the named `dashboard_token` secret.
-Grant the credential access to the target repository with the read permissions listed above.
+Store a read-only credential in the caller repository's Actions secrets as `DASHBOARD_REVIEW_TOKEN`.
+Give the credential access to the target repository with the read permissions listed above.
+Pass the stored credential to the reusable workflow as `dashboard_token`.
 When the target is the caller repository, the workflow uses the caller's `GITHUB_TOKEN`.
+
+Create the following workflow under `.github/workflows/` in the caller repository.
+Replace `RENODASH_COMMIT_SHA` with a full commit SHA that includes cross-repository support.
+Replace `OWNER/REPO` and `'5'` with the target repository and its Dashboard issue number.
+
+```yaml
+name: Review an external Renovate Dashboard
+on: workflow_dispatch
+
+jobs:
+  review:
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+      checks: read
+      statuses: read
+    uses: gkzz/renodash/.github/workflows/dashboard-review.yml@RENODASH_COMMIT_SHA
+    with:
+      dashboard_repository: OWNER/REPO
+      dashboard_issue: '5'
+    secrets:
+      dashboard_token: ${{ secrets.DASHBOARD_REVIEW_TOKEN }}
+```
 
 To review several Dashboards in one run, add `strategy.matrix.include` to the calling job.
 List one repository and issue number per entry, and pass them through `with`.
