@@ -9,8 +9,8 @@ on:
         type: string
       require_ci_evidence:
         description: >-
-          For live permission validation, require a GitHub Actions check
-          run and a commit status across the linked pull requests.
+          For live permission validation, require complete PR retrieval,
+          a GitHub Actions check run, and a commit status.
         default: false
         type: boolean
 
@@ -55,7 +55,7 @@ jobs:
           if [[ "$REQUIRE_CI_EVIDENCE" == true ]]; then
             "$RUNNER_TEMP/renodash" get "$target" > /dev/null
           fi
-          "$RUNNER_TEMP/renodash" get --with-pr-metadata --without-workflow-name "$target" > "$RUNNER_TEMP/dashboard-with-prs.json"
+          "$RUNNER_TEMP/renodash" get --with-pr-metadata --without-workflow-name --allow-partial "$target" > "$RUNNER_TEMP/dashboard-with-prs.json"
 
       - name: Publish the review
         shell: bash
@@ -74,6 +74,8 @@ jobs:
         shell: bash
         run: |
           snapshot="$RUNNER_TEMP/dashboard-with-prs.json"
+          jq -e '.retrieval.status == "complete"' "$snapshot" > /dev/null ||
+            { echo 'Some linked PRs could not be retrieved. See the Job Summary for details.' >&2; exit 1; }
           jq -e 'any(.pull_requests[]?.checks[]?; .__typename == "CheckRun" and .appSlug == "github-actions")' "$snapshot" > /dev/null ||
             { echo 'No GitHub Actions check run was observed.' >&2; exit 1; }
           jq -e 'any(.pull_requests[]?.checks[]?; .__typename == "StatusContext")' "$snapshot" > /dev/null ||

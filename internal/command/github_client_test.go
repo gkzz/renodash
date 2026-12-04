@@ -12,8 +12,9 @@ import (
 
 // Each test owns its callbacks; unexpected operations fail immediately.
 type fakeGitHubClient struct {
-	issueFn func(context.Context, string, int) ([]byte, error)
-	prFn    func(context.Context, string, int) ([]byte, error)
+	issueFn                 func(context.Context, string, int) ([]byte, error)
+	prFn                    func(context.Context, string, int) ([]byte, error)
+	prWithoutWorkflowNameFn func(context.Context, string, int) ([]byte, error)
 }
 
 func (f fakeGitHubClient) FetchIssue(ctx context.Context, repo string, number int) ([]byte, error) {
@@ -24,7 +25,7 @@ func (f fakeGitHubClient) FetchPR(ctx context.Context, repo string, number int) 
 }
 
 func (f fakeGitHubClient) FetchPRWithoutWorkflowName(ctx context.Context, repo string, number int) ([]byte, error) {
-	return f.FetchPR(ctx, repo, number)
+	return f.prWithoutWorkflowNameFn(ctx, repo, number)
 }
 
 func (f fakeGitHubClient) FetchPRWithRequiredChecks(ctx context.Context, repo string, number int) ([]byte, error) {
