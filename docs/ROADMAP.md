@@ -18,6 +18,10 @@ Agents use the CLI output to investigate updates, and humans can check the suppo
 Renovate continues to manage dependency updates and update PRs.
 The [dependency review guide](dependency-review.md) describes the release cooldown, human approval stages, and constraints for proposed vulnerability reports.
 
+Explore how reviews triggered by dependency update PRs could complement recurring Dashboard reviews.
+Explore which vulnerability data sources and tools users could opt into. See [Issue #80](https://github.com/gkzz/renodash/issues/80).
+Decide which observations belong in public reports and which need restricted access.
+
 Further work will take shape through actual use.
 Feature scope, design, and timing remain open.
 
