@@ -646,3 +646,30 @@ func TestHTTPPRCancellationOverTLS(t *testing.T) {
 		})
 	}
 }
+
+func TestFetchPRWithoutWorkflowName(t *testing.T) {
+	client, calls := prTestClient(t,
+		graphPage("a", "a", "next", true, `[{"__typename":"CheckRun","name":"test","checkSuite":{"app":{"slug":"github-actions"}}}]`),
+		graphPage("a", "a", "", false, `[{"__typename":"StatusContext","context":"external"}]`),
+	)
+	data, err := client.FetchPRWithoutWorkflowName(context.Background(), "Owner/Repo", 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(*calls) != 2 || !(*calls)[0].WithoutWorkflowName || !(*calls)[1].WithoutWorkflowName {
+		t.Fatalf("expected workflow names disabled on both pages: %+v", *calls)
+	}
+	var result struct {
+		Checks []map[string]any `json:"statusCheckRollup"`
+	}
+	if err := json.Unmarshal(data, &result); err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Checks) != 2 || result.Checks[0]["appSlug"] != "github-actions" ||
+		result.Checks[1]["__typename"] != "StatusContext" {
+		t.Fatalf("unexpected checks: %+v", result.Checks)
+	}
+	if _, ok := result.Checks[0]["workflowName"]; ok {
+		t.Fatalf("unexpected workflowName: %+v", result.Checks[0])
+	}
+}

@@ -33,7 +33,7 @@ func linkedPRNumber(link, repo string) (int, error) {
 }
 
 func fetchPullRequests(ctx context.Context, client githubClient, repo string, items []dashpkg.Item) ([]pullRequestMetadata, error) {
-	prs, _, err := collectPullRequests(ctx, client, repo, items, false, defaultRetryPolicy(time.Now))
+	prs, _, err := collectPullRequests(ctx, client.FetchPR, repo, items, false, defaultRetryPolicy(time.Now))
 	return prs, err
 }
 
@@ -78,10 +78,10 @@ func decodePullRequest(data []byte, repo string, number int, fetchedAt string) (
 }
 
 // Give each unique PR its own budget while preserving parent cancellation.
-func fetchPR(parent context.Context, client githubClient, repo string, number int) ([]byte, error) {
+func fetchPR(parent context.Context, fetch prFetcher, repo string, number int) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(parent, 30*time.Second)
 	defer cancel()
-	data, err := client.FetchPR(ctx, repo, number)
+	data, err := fetch(ctx, repo, number)
 	if err := parent.Err(); err != nil {
 		return nil, err
 	}

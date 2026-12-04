@@ -37,7 +37,7 @@ func TestPRRetryRecoveryAndDeduplication(t *testing.T) {
 			return []byte(fmt.Sprintf(`{"number":%d,"url":"https://github.com/owner/repo/pull/%d","state":"OPEN","headRefOid":"a","updatedAt":"time"}`, n, n)), nil
 		}}
 		policy := retryPolicy{now: func() time.Time { return time.Date(2026, 11, 4, 0, 0, 0, 0, time.UTC) }, RetryPolicy: github.RetryPolicy{Delay: func(int) time.Duration { return 0 }, Wait: func(context.Context, time.Duration) error { return nil }}}
-		prs, retrieval, err := collectPullRequests(context.Background(), client, "owner/repo", []dashpkg.Item{{PRLink: "../pull/32"}, {PRLink: "../pull/33"}, {PRLink: "pull/033"}}, true, policy)
+		prs, retrieval, err := collectPullRequests(context.Background(), client.FetchPR, "owner/repo", []dashpkg.Item{{PRLink: "../pull/32"}, {PRLink: "../pull/33"}, {PRLink: "pull/033"}}, true, policy)
 		if err != nil || len(prs) != 2 || prs[0].FetchedAt != "2026-11-04T00:00:00Z" || prs[0].Number != 32 || prs[1].Number != 33 || calls[32] != 1 || calls[33] != 2 || retrieval.Status != "complete" || len(retrieval.Errors) != 0 {
 			t.Fatalf("prs=%+v retrieval=%+v calls=%v err=%v", prs, retrieval, calls, err)
 		}
@@ -57,7 +57,7 @@ func TestPartialCollectionFailures(t *testing.T) {
 				return []byte(tc.body), nil
 			}}
 			items := []dashpkg.Item{{PRLink: "../pull/33"}, {PRLink: "pull/033"}, {PRLink: "https://other.invalid/pull/1"}, {PRLink: "https://other.invalid/pull/1"}}
-			prs, r, err := collectPullRequests(context.Background(), client, "owner/repo", items, true, defaultRetryPolicy(time.Now))
+			prs, r, err := collectPullRequests(context.Background(), client.FetchPR, "owner/repo", items, true, defaultRetryPolicy(time.Now))
 			if err != nil || len(prs) != 0 || prs == nil || calls != 1 || r.Status != "partial" || len(r.Errors) != 2 || r.Errors[0].Code != tc.code || r.Errors[0].Attempts != 1 || r.Errors[1].Code != "invalid_link" || r.Errors[1].Attempts != 0 || r.Errors[1].Number != 0 {
 				t.Fatalf("prs=%v r=%+v calls=%d err=%v", prs, r, calls, err)
 			}
@@ -91,7 +91,7 @@ func TestPartialRateLimitStopsCollection(t *testing.T) {
 				return []byte(fmt.Sprintf(`{"number":%d,"url":"https://github.com/owner/repo/pull/%d","state":"OPEN","headRefOid":"a","updatedAt":"time"}`, n, n)), nil
 			}}
 			policy := retryPolicy{now: time.Now, RetryPolicy: github.RetryPolicy{Delay: func(int) time.Duration { return 0 }, Wait: func(context.Context, time.Duration) error { return nil }}}
-			prs, r, err := collectPullRequests(ctx, client, "owner/repo", []dashpkg.Item{{PRLink: "pull/1"}, {PRLink: "pull/2"}, {PRLink: "pull/3"}, {PRLink: "pull/03"}, {PRLink: "pull/4"}}, true, policy)
+			prs, r, err := collectPullRequests(ctx, client.FetchPR, "owner/repo", []dashpkg.Item{{PRLink: "pull/1"}, {PRLink: "pull/2"}, {PRLink: "pull/3"}, {PRLink: "pull/03"}, {PRLink: "pull/4"}}, true, policy)
 			if err != nil || len(prs) != 1 || calls[2] != tc.attempts || calls[3] != 0 || calls[4] != 0 || r.Status != "partial" || len(r.Errors) != 3 {
 				t.Fatalf("prs=%v retrieval=%+v calls=%v err=%v", prs, r, calls, err)
 			}

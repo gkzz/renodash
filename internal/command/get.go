@@ -48,13 +48,14 @@ func executeGet(client githubClient, args []string, stdout, stderr io.Writer) er
 
 func executeGetInput(client githubClient, policy retryPolicy, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	flags := commandFlags("get")
-	var withPR, allowPartial, fromStdin bool
+	var withPR, allowPartial, fromStdin, withoutWorkflowName bool
 	flags.BoolVar(&withPR, "with-pr-metadata", false, "fetch linked PR metadata")
+	flags.BoolVar(&withoutWorkflowName, "without-workflow-name", false, "fetch check app slugs without workflow names")
 	flags.BoolVar(&allowPartial, "allow-partial", false, "keep successful PR results")
 	flags.BoolVar(&fromStdin, "stdin", false, "read a target from stdin")
 	positional, err := parseReferenceFlags(flags, args)
 	if errors.Is(err, flag.ErrHelp) {
-		_, err := fmt.Fprintln(stdout, "Usage: renodash get [--with-pr-metadata [--allow-partial]] [--stdin | OWNER/REPO#ISSUE_NUMBER]\n\nFetch a GitHub issue and parse its Dashboard body.\nUse --with-pr-metadata to fetch linked PR states and CI checks.\nUse --allow-partial to retain results when individual PRs fail.\nUse --stdin to read one target (at most 4096 bytes) from standard input.")
+		_, err := fmt.Fprintln(stdout, "Usage: renodash get [--with-pr-metadata [--allow-partial] [--without-workflow-name]] [--stdin | OWNER/REPO#ISSUE_NUMBER]\n\nFetch a GitHub issue and parse its Dashboard body.\nUse --with-pr-metadata to fetch linked PR states and CI checks.\nUse --without-workflow-name to fetch check app slugs without workflow names.\nUse --allow-partial to retain results when individual PRs fail.\nUse --stdin to read one target (at most 4096 bytes) from standard input.")
 		return err
 	}
 	if err != nil {
@@ -62,6 +63,9 @@ func executeGetInput(client githubClient, policy retryPolicy, args []string, std
 	}
 	if allowPartial && !withPR {
 		return errors.New("--allow-partial requires --with-pr-metadata")
+	}
+	if withoutWorkflowName && !withPR {
+		return errors.New("--without-workflow-name requires --with-pr-metadata")
 	}
 	if fromStdin {
 		if len(positional) != 0 {
@@ -124,7 +128,11 @@ func executeGetInput(client githubClient, policy retryPolicy, args []string, std
 	}
 	result := getResult{Source: issueSource{canonicalRepo, number, issue.HTMLURL, fetchedAt, issue.UpdatedAt}, Dashboard: dashboard}
 	if withPR {
-		prs, retrieval, err := collectPullRequests(ctx, client, canonicalRepo, dashboard.Items, allowPartial, policy)
+		fetch := client.FetchPR
+		if withoutWorkflowName {
+			fetch = client.FetchPRWithoutWorkflowName
+		}
+		prs, retrieval, err := collectPullRequests(ctx, fetch, canonicalRepo, dashboard.Items, allowPartial, policy)
 		if err != nil {
 			return err
 		}

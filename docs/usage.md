@@ -136,18 +136,34 @@ See GitHub's [workflow permissions reference](https://docs.github.com/en/actions
 A successful plain `get` does not verify access to PR checks.
 The workflow token is scoped to its repository; use a token with access to the target repository for cross-repository requests.
 
-This permission set has not yet been verified by this project in Actions against a private repository.
-Before relying on it, run both commands below in the target repository's workflow with the permissions above:
+#### Call the reusable Dashboard review
 
-```sh
-renodash get OWNER/REPO#ISSUE_NUMBER > dashboard.json
-renodash get --with-pr-metadata OWNER/REPO#ISSUE_NUMBER > dashboard-with-prs.json
+Create a workflow under `.github/workflows/` in the repository that owns the Dashboard.
+Replace `RENODASH_COMMIT_SHA` with a full commit SHA that includes the reusable workflow.
+Set `dashboard_issue` to your Dashboard issue number and run the workflow manually from the Actions tab.
+The calling job grants the read permissions because a reusable workflow cannot increase the caller's token permissions.
+
+```yaml
+name: Review the Renovate Dashboard
+on: workflow_dispatch
+
+jobs:
+  review:
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+      checks: read
+      statuses: read
+    uses: gkzz/renodash/.github/workflows/dashboard-review.yml@RENODASH_COMMIT_SHA
+    with:
+      dashboard_issue: '5'
 ```
 
-Use a Dashboard with linked PRs that have both Actions checks and external commit statuses.
-Verify that both commands succeed and that `pull_requests[].checks` contains the expected results.
-Repeat in a private repository and record the run URL, repository visibility, permissions, and result.
-If the second command fails, check token permissions and repository access before using its output.
+The workflow uses `--without-workflow-name`. With the permissions above, that mode retrieved Actions checks and external commit statuses in a private repository.
+If individual PR requests fail, the Job Summary shows the available observations and records the retrieval errors under **Dashboard snapshot details**.
+Set `require_ci_evidence: true` to check permissions with a Dashboard that has both CI result types.
+This mode fails the job after publishing the summary if PR retrieval is incomplete or either CI result type is missing.
 
 ### Filter candidates
 

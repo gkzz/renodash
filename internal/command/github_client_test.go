@@ -12,8 +12,9 @@ import (
 
 // Each test owns its callbacks; unexpected operations fail immediately.
 type fakeGitHubClient struct {
-	issueFn func(context.Context, string, int) ([]byte, error)
-	prFn    func(context.Context, string, int) ([]byte, error)
+	issueFn                 func(context.Context, string, int) ([]byte, error)
+	prFn                    func(context.Context, string, int) ([]byte, error)
+	prWithoutWorkflowNameFn func(context.Context, string, int) ([]byte, error)
 }
 
 func (f fakeGitHubClient) FetchIssue(ctx context.Context, repo string, number int) ([]byte, error) {
@@ -21,6 +22,10 @@ func (f fakeGitHubClient) FetchIssue(ctx context.Context, repo string, number in
 }
 func (f fakeGitHubClient) FetchPR(ctx context.Context, repo string, number int) ([]byte, error) {
 	return f.prFn(ctx, repo, number)
+}
+
+func (f fakeGitHubClient) FetchPRWithoutWorkflowName(ctx context.Context, repo string, number int) ([]byte, error) {
+	return f.prWithoutWorkflowNameFn(ctx, repo, number)
 }
 
 func (f fakeGitHubClient) FetchPRWithRequiredChecks(ctx context.Context, repo string, number int) ([]byte, error) {
@@ -51,7 +56,9 @@ func TestFetchRejectsLateSuccess(t *testing.T) {
 				client := fakeGitHubClient{issueFn: callback, prFn: callback}
 				fetch := fetchIssue
 				if operation == "PR" {
-					fetch = fetchPR
+					fetch = func(ctx context.Context, client githubClient, repo string, number int) ([]byte, error) {
+						return fetchPR(ctx, client.FetchPR, repo, number)
+					}
 				}
 				data, err := fetch(parent, client, "owner/repo", 4)
 				if !errors.Is(err, want) || data != nil || request.Err() == nil {

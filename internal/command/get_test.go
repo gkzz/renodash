@@ -456,3 +456,50 @@ func TestGetStdinPlainAndFailures(t *testing.T) {
 type errorReader struct{}
 
 func (errorReader) Read([]byte) (int, error) { return 0, errors.New("input failed") }
+
+func TestGetWithoutWorkflowNameRequiresPRMetadata(t *testing.T) {
+	var out, diagnostic strings.Builder
+	err := executeGet(fakeGitHubClient{}, []string{"--without-workflow-name", "gkzz/example#4"}, &out, &diagnostic)
+	if err == nil || err.Error() != "--without-workflow-name requires --with-pr-metadata" {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestGetSelectsPRFetcher(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		flags []string
+	}{
+		{name: "default"},
+		{name: "app slug", flags: []string{"--without-workflow-name"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls []string
+			recordFetch := func(name string) prFetcher {
+				return func(_ context.Context, repo string, number int) ([]byte, error) {
+					if repo != "gkzz/example" || number != 33 {
+						t.Fatalf("fetched %s#%d, want gkzz/example#33", repo, number)
+					}
+					calls = append(calls, name)
+					return []byte(`{"number":33,"url":"https://github.com/gkzz/example/pull/33","state":"OPEN","headRefOid":"abc","updatedAt":"2026-11-03T12:42:39Z"}`), nil
+				}
+			}
+			client := fakeGitHubClient{
+				issueFn: func(context.Context, string, int) ([]byte, error) {
+					return []byte(`{"body":"## Open\n- [ ] <!-- rebase-branch=a --> [Update a](../pull/33)","number":4,"html_url":"https://github.com/gkzz/example/issues/4","updated_at":"2026-11-03T12:42:39Z"}`), nil
+				},
+				prFn:                    recordFetch("default"),
+				prWithoutWorkflowNameFn: recordFetch("app slug"),
+			}
+			args := append([]string{"get", "--with-pr-metadata"}, tc.flags...)
+			args = append(args, "gkzz/example#4")
+			var out, diagnostic bytes.Buffer
+			if code := runWithClient(client, args, nil, &out, &diagnostic); code != 0 {
+				t.Fatalf("code=%d diagnostic=%s", code, &diagnostic)
+			}
+			if len(calls) != 1 || calls[0] != tc.name {
+				t.Fatalf("fetch calls=%v, want [%s]", calls, tc.name)
+			}
+		})
+	}
+}

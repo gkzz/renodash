@@ -10,6 +10,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/gkzz/renodash/internal/dashboard"
 	"github.com/gkzz/renodash/internal/github"
 )
 
@@ -100,63 +101,116 @@ func RenderReview(r io.Reader, w io.Writer) error {
 		candidateCount = strconv.Itoa(len(snapshot.Items))
 	}
 
-	var report bytes.Buffer
-	fmt.Fprintln(&report, "## Renovate Dependency Dashboard review")
-	fmt.Fprintln(&report, "\nObservations from saved Dashboard JSON.")
-	fmt.Fprintf(&report, "\n- **Issue:** [#%d](%s)\n- **Dashboard fetched at:** %s\n- **Dashboard updated at:** %s\n- **Candidates:** %s\n- **Bulk actions:** %d\n- **Unknown controls:** %d\n",
-		snapshot.Source.IssueNumber, issueURL, reviewText(snapshot.Source.FetchedAt),
-		reviewProvenance(snapshot.Source.IssueUpdatedAt), candidateCount, len(snapshot.BulkActions), len(snapshot.UnknownControls))
-
-	fmt.Fprintln(&report, "\n### Update candidates")
-	switch {
-	case snapshot.Items == nil:
-		fmt.Fprintln(&report, "\nCandidates not recorded.")
-	case len(snapshot.Items) == 0:
-		fmt.Fprintln(&report, "\nNo candidates.")
-	default:
-		fmt.Fprintln(&report, "\n| Section | Action | Title | Checked | Branch | PR |\n| --- | --- | --- | --- | --- | --- |")
-		invalidLinks := make(map[string]bool)
-		if snapshot.Retrieval != nil {
-			for _, failure := range snapshot.Retrieval.Errors {
-				if failure.Code == "invalid_link" {
-					invalidLinks[failure.Link] = true
-				}
-			}
-		}
-		for _, item := range snapshot.Items {
-			fmt.Fprintf(&report, "| %s | %s | %s | %s | %s | %s |\n",
-				reviewText(item.Section), reviewText(item.Action), reviewText(item.Title),
-				reviewFlag(item.Checked), reviewProvenance(item.Branch), reviewCandidatePR(item.PRLink, repo, invalidLinks[item.PRLink]))
-		}
-	}
-	if err := renderReviewPRs(&report, snapshot.PullRequests, repo); err != nil {
+	checksByPR := map[int]string{}
+	var prs bytes.Buffer
+	if err := renderReviewPRs(&prs, snapshot.PullRequests, repo, checksByPR); err != nil {
 		return err
 	}
-	fmt.Fprintln(&report, "\nCheck results are observations, not merge approval.")
+	invalidLinks := map[string]bool{}
 	if snapshot.Retrieval != nil {
-		fmt.Fprintln(&report, "\n### PR metadata retrieval")
-		fmt.Fprintf(&report, "\n- **Status:** %s\n", reviewText(snapshot.Retrieval.Status))
-		if len(snapshot.Retrieval.Errors) > 0 {
-			fmt.Fprintln(&report, "\n| Resource | Repository | PR | Source link | Error code | Attempts | Retryable |")
-			fmt.Fprintln(&report, "| --- | --- | --- | --- | --- | --- | --- |")
-			for _, failure := range snapshot.Retrieval.Errors {
-				number := "—"
-				if failure.Number > 0 {
-					number = fmt.Sprintf("#%d", failure.Number)
-				}
-				fmt.Fprintf(&report, "| %s | %s | %s | %s | %s | %d | %t |\n", reviewText(failure.Resource),
-					reviewText(failure.Repository), number, reviewText(failure.Link), reviewText(failure.Code), failure.Attempts, failure.Retryable)
+		for _, failure := range snapshot.Retrieval.Errors {
+			if failure.Code == "invalid_link" {
+				invalidLinks[failure.Link] = true
 			}
 		}
 	}
+
+	linked := map[int]bool{}
+	var candidates bytes.Buffer
+	fmt.Fprintln(&candidates, "## Update candidates")
+	switch {
+	case snapshot.Items == nil:
+		fmt.Fprintln(&candidates, "\nCandidates not recorded.")
+	case len(snapshot.Items) == 0:
+		fmt.Fprintln(&candidates, "\nNo update candidates")
+	default:
+		fmt.Fprintln(&candidates, "\n| Update | Action | PR | Checks |\n| --- | --- | --- | --- |")
+		for _, item := range snapshot.Items {
+			pr, number := reviewCandidatePR(item.PRLink, repo, invalidLinks[item.PRLink])
+			checks := "Checks unavailable"
+			if item.PRLink == "" {
+				checks = "—"
+			}
+			if number > 0 {
+				linked[number] = true
+				if observed, ok := checksByPR[number]; ok {
+					checks = observed
+				}
+			}
+			fmt.Fprintf(&candidates, "| %s | %s | %s | %s |\n", reviewText(dashboard.PlainTitle(item.Title)),
+				reviewProvenance(item.Action), pr, checks)
+		}
+	}
+
+	var report bytes.Buffer
+	fmt.Fprintln(&report, "# Renovate Dependency Dashboard review")
+	issueLabel := fmt.Sprintf("#%d", snapshot.Source.IssueNumber)
+	if repo != "" {
+		issueLabel = reviewText(repo) + issueLabel
+	}
+	fmt.Fprintf(&report, "\n[%s](%s)\n\nFetched at %s\n", issueLabel, issueURL, reviewText(snapshot.Source.FetchedAt))
+	fmt.Fprintln(&report, "\n## Overview\n\n| Candidates | Linked PRs | Bulk actions | Unknown controls |\n| --- | --- | --- | --- |")
+	fmt.Fprintf(&report, "| %s | %d | %d | %d |\n\n", candidateCount, len(linked), len(snapshot.BulkActions), len(snapshot.UnknownControls))
+	report.Write(candidates.Bytes())
+	report.Write(prs.Bytes())
+	renderDashboardDetails(&report, snapshot)
+	fmt.Fprintln(&report, "\nCheck results are observations, not merge approval.")
 	if _, err := report.WriteTo(w); err != nil {
 		return fmt.Errorf("write Dashboard review: %w", err)
 	}
 	return nil
 }
 
-func renderReviewPRs(report *bytes.Buffer, prs *[]reviewPR, repo string) error {
-	fmt.Fprintln(report, "\n### Linked pull requests")
+func renderDashboardDetails(report *bytes.Buffer, snapshot reviewSnapshot) {
+	fmt.Fprint(report, "\n<details>\n<summary>Dashboard snapshot details</summary>\n\n")
+	fmt.Fprintf(report, "- **Dashboard updated at:** %s\n", reviewProvenance(snapshot.Source.IssueUpdatedAt))
+	if len(snapshot.Items) > 0 {
+		fmt.Fprintln(report, "\n**Candidate controls**")
+		for i, item := range snapshot.Items {
+			fmt.Fprintf(report, "\n%d. %s\n   - Section: %s\n   - Branch: %s\n   - Checked: %s\n",
+				i+1, reviewText(dashboard.PlainTitle(item.Title)), reviewProvenance(item.Section),
+				reviewProvenance(item.Branch), reviewFlag(item.Checked))
+		}
+	}
+	if len(snapshot.BulkActions) > 0 {
+		fmt.Fprint(report, "\n**Bulk actions**\n\n")
+		for _, raw := range snapshot.BulkActions {
+			var action struct {
+				Action  string
+				Checked *bool
+			}
+			if err := json.Unmarshal(raw, &action); err == nil && action.Action != "" {
+				fmt.Fprintf(report, "- %s (checked: %s)\n", reviewText(action.Action), reviewFlag(action.Checked))
+			} else {
+				fmt.Fprintf(report, "- %s\n", reviewText(string(raw)))
+			}
+		}
+	}
+	if len(snapshot.UnknownControls) > 0 {
+		fmt.Fprint(report, "\n**Unknown controls**\n\n")
+		for _, raw := range snapshot.UnknownControls {
+			control := string(raw)
+			_ = json.Unmarshal(raw, &control)
+			fmt.Fprintf(report, "- %s\n", reviewText(control))
+		}
+	}
+	if snapshot.Retrieval != nil {
+		fmt.Fprintf(report, "\n**PR metadata retrieval:** %s\n", reviewText(snapshot.Retrieval.Status))
+		for _, failure := range snapshot.Retrieval.Errors {
+			number := "—"
+			if failure.Number > 0 {
+				number = fmt.Sprintf("#%d", failure.Number)
+			}
+			fmt.Fprintf(report, "\n- %s · %s · %s\n  - Source link: %s\n  - Error: %s\n  - Attempts: %d · Retryable: %t\n",
+				reviewText(failure.Resource), reviewText(failure.Repository), number, reviewProvenance(failure.Link),
+				reviewText(failure.Code), failure.Attempts, failure.Retryable)
+		}
+	}
+	fmt.Fprintln(report, "\n</details>")
+}
+
+func renderReviewPRs(report *bytes.Buffer, prs *[]reviewPR, repo string, checksByPR map[int]string) error {
+	fmt.Fprintln(report, "\n## Pull request details")
 	if prs == nil {
 		fmt.Fprintln(report, "\nPR metadata was not retrieved.")
 		return nil
@@ -165,8 +219,6 @@ func renderReviewPRs(report *bytes.Buffer, prs *[]reviewPR, repo string) error {
 		fmt.Fprintln(report, "\nNo PR observations.")
 		return nil
 	}
-	fmt.Fprintln(report, "\n| PR | Title | State | Draft | Mergeable | Merge state | Updated at | Fetched at | Head SHA | Checks |")
-	fmt.Fprintln(report, "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
 	for _, pr := range *prs {
 		if pr.Number <= 0 {
 			return fmt.Errorf("missing PR number")
@@ -186,26 +238,45 @@ func renderReviewPRs(report *bytes.Buffer, prs *[]reviewPR, repo string) error {
 		if err != nil {
 			return fmt.Errorf("PR %d URL: %w", pr.Number, err)
 		}
-		fmt.Fprintf(report, "| [#%d](%s) | %s | %s | %s | %s | %s | %s | %s | %s | %s |\n",
-			pr.Number, prURL, reviewText(pr.Title), reviewText(pr.State), reviewFlag(pr.IsDraft),
-			reviewProvenance(pr.Mergeable), reviewProvenance(pr.MergeStateStatus), reviewProvenance(pr.UpdatedAt),
-			reviewProvenance(pr.FetchedAt), reviewProvenance(pr.HeadSHA), reviewChecks(pr.Checks))
+		checkSummary := countReviewChecks(pr.Checks)
+		checksByPR[pr.Number] = checkSummary
+		fmt.Fprintf(report, "\n### [#%d](%s) %s\n", pr.Number, prURL, reviewText(pr.Title))
+		fmt.Fprintf(report, "\n**State:** %s · **Mergeable:** %s · **Merge state:** %s\n",
+			reviewProvenance(pr.State), reviewProvenance(pr.Mergeable), reviewProvenance(pr.MergeStateStatus))
+		if len(pr.Checks) == 0 {
+			fmt.Fprintf(report, "\n%s\n", checkSummary)
+		} else {
+			fmt.Fprintln(report, "\n| Check | Result |\n| --- | --- |")
+			for _, check := range pr.Checks {
+				fmt.Fprintf(report, "| %s | %s |\n", check.linkedName(), reviewOutcome(check.value()))
+			}
+		}
+		fmt.Fprint(report, "\n<details>\n<summary>PR metadata</summary>\n\n")
+		fmt.Fprintf(report, "- **Draft:** %s\n- **Head SHA:** %s\n- **Updated at:** %s\n- **Fetched at:** %s\n",
+			reviewFlag(pr.IsDraft), reviewProvenance(pr.HeadSHA), reviewProvenance(pr.UpdatedAt), reviewProvenance(pr.FetchedAt))
+		for _, check := range pr.Checks {
+			if check.StartedAt != "" && check.StartedAt != "0001-01-01T00:00:00Z" {
+				fmt.Fprintf(report, "- **Check start:** %s · %s\n", check.linkedName(), reviewText(check.StartedAt))
+			}
+		}
+		fmt.Fprintln(report, "\n</details>")
 	}
 	return nil
 }
 
-func reviewCandidatePR(raw, repo string, invalid bool) string {
-	if repo == "" || invalid {
-		return reviewProvenance(raw)
+func reviewCandidatePR(raw, repo string, invalid bool) (string, int) {
+	if raw == "" {
+		return "No linked PR", 0
 	}
-	destination, _, err := github.ResolveDashboardPRLink(raw, repo)
-	if err != nil {
-		return reviewProvenance(raw)
+	if repo != "" && !invalid {
+		destination, number, err := github.ResolveDashboardPRLink(raw, repo)
+		if err == nil {
+			if link, err := linkURL(destination); err == nil {
+				return fmt.Sprintf("[#%d](%s)", number, link), number
+			}
+		}
 	}
-	if link, err := linkURL(destination); err == nil {
-		return "[" + reviewText(raw) + "](" + link + ")"
-	}
-	return reviewProvenance(raw)
+	return reviewText(raw), 0
 }
 
 func reviewFlag(value *bool) string {
@@ -222,52 +293,60 @@ func reviewProvenance(value string) string {
 	return reviewText(value)
 }
 
-func reviewChecks(checks []reviewCheck) string {
-	if checks == nil {
-		return "Not retrieved"
-	}
-	if len(checks) == 0 {
-		return "Unknown (no checks returned)"
-	}
-	rows := make([]string, 0, len(checks))
-	for _, check := range checks {
-		name := check.Name
-		if name == "" {
-			name = check.Context
+func (check reviewCheck) value() string {
+	for _, value := range []string{check.Conclusion, check.State, check.Status} {
+		if value != "" {
+			return value
 		}
-		if name == "" {
-			name = "Unnamed check"
-		}
-		if check.WorkflowName != "" {
-			name = check.WorkflowName + " / " + name
-		}
-		value := check.Conclusion
-		if value == "" {
-			value = check.State
-		}
-		if value == "" {
-			value = check.Status
-		}
-		rows = append(rows, reviewText(name)+": "+reviewOutcome(value)+reviewCheckDetails(check))
-	}
-	return strings.Join(rows, "<br>")
-}
-
-func reviewCheckDetails(check reviewCheck) string {
-	for _, raw := range []string{check.DetailsURL, check.TargetURL} {
-		if raw != "" {
-			if link, err := linkURL(raw); err == nil {
-				return " [details](" + link + ")"
-			}
-		}
-	}
-	if check.StartedAt != "" && check.StartedAt != "0001-01-01T00:00:00Z" {
-		return " (started at " + reviewText(check.StartedAt) + ")"
 	}
 	return ""
 }
 
-func reviewOutcome(value string) string {
+func (check reviewCheck) linkedName() string {
+	name := check.Name
+	if name == "" {
+		name = check.Context
+	}
+	if name == "" {
+		name = "Unnamed check"
+	}
+	if check.WorkflowName != "" {
+		name = check.WorkflowName + " / " + name
+	}
+	name = reviewText(name)
+	for _, raw := range []string{check.DetailsURL, check.TargetURL} {
+		if link, err := linkURL(raw); err == nil {
+			return "[" + name + "](" + link + ")"
+		}
+	}
+	return name
+}
+
+func countReviewChecks(checks []reviewCheck) string {
+	if checks == nil {
+		return "Checks unavailable"
+	}
+	if len(checks) == 0 {
+		return "No checks reported"
+	}
+	counts := map[string]int{}
+	for _, check := range checks {
+		counts[outcomeLabel(check.value())]++
+	}
+	var parts []string
+	for _, outcome := range []struct{ label, countLabel string }{
+		{"Success", "succeeded"}, {"Failure", "failed"}, {"Pending", "pending"},
+		{"Action required", "action required"}, {"Cancelled", "cancelled"},
+		{"Neutral", "neutral"}, {"Skipped", "skipped"}, {"Stale", "stale"}, {"Unknown", "unknown"},
+	} {
+		if n := counts[outcome.label]; n != 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", n, outcome.countLabel))
+		}
+	}
+	return strings.Join(parts, ", ")
+}
+
+func outcomeLabel(value string) string {
 	outcome := "Unknown"
 	switch value {
 	case "SUCCESS":
@@ -287,6 +366,11 @@ func reviewOutcome(value string) string {
 	case "PENDING", "EXPECTED", "QUEUED", "IN_PROGRESS", "REQUESTED", "WAITING", "PENDING_DEPLOYMENT":
 		outcome = "Pending"
 	}
+	return outcome
+}
+
+func reviewOutcome(value string) string {
+	outcome := outcomeLabel(value)
 	if value != "" {
 		outcome += " (" + reviewText(value) + ")"
 	}

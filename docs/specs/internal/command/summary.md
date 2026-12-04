@@ -15,24 +15,27 @@ Use `--help` or `-h` alone to print usage. Other arguments cause an error.
 
 ## Behavior
 
-The report shows the Dashboard fetch time, last update time, update candidates, and counts for bulk actions and unknown controls.
-An empty `items` array shows a count of zero and “No candidates.”
-A missing or null `items` field shows “Not recorded” for the count and “Candidates not recorded.” in the candidate section.
-Each candidate row shows its section, action, title, checkbox state, branch, and PR reference.
-Candidate references in `items[].pr_link` can use relative links, which resolve against the saved issue URL.
-Candidate links follow the same rules as `get`. They must point to a positive PR number in the Dashboard repository on HTTPS GitHub.
-Invalid candidate links and references marked `invalid_link` appear as escaped text.
-Each PR row shows its state, draft flag, mergeability, merge state, last update time, fetch time, head commit SHA, and observed checks.
-Missing Dashboard update times, checkbox states, branches, PR references, draft flags, merge observations, timestamps, and head SHAs show as “Not recorded”.
-Omitted or null checks show as “Not retrieved”. An empty check list shows as “Unknown (no checks returned)”.
-Check outcomes distinguish success, failure, pending, and unknown.
-Other recognized outcomes have their own labels, such as “Skipped”.
-The report includes the observed value when available.
-When recorded, the workflow name appears before the check name.
-The report links to each check’s details when its URL is valid.
-If the link is unavailable, it shows the check start time when recorded.
-Check results describe the saved snapshot. The report reminds readers that check results are observations and provide no merge approval.
-When present, retrieval status and individual errors appear with the repository, PR number or source link, error code, attempt count, and retryable flag.
+The report opens with the Dashboard issue, fetch time, and counts for candidates, linked PRs, bulk actions, and unknown controls.
+Count each valid linked PR number once, including PRs whose metadata could not be retrieved.
+An empty `items` array shows zero and “No update candidates”.
+A missing or null `items` field shows “Not recorded” for the count and “Candidates not recorded” in the candidate section.
+
+Candidate rows show the update title, action, linked PR, and check counts.
+Render inline Markdown link labels as plain title text.
+Resolve candidate links using the same GitHub repository and PR number rules as `get`.
+Invalid references, including those marked `invalid_link`, appear as escaped text.
+Show “No linked PR” when the snapshot records no PR reference.
+Show “Checks unavailable” when PR metadata or its check list is unavailable, and “No checks reported” for a retrieved empty list.
+Count recognized outcomes separately, including pending, neutral, and skipped, and group unrecognized values as unknown.
+
+Each PR section shows state, merge observations, and one row per check.
+Use the check name as a link when a valid details URL is available.
+Prefix the name with the workflow name when present, and include the observed outcome value.
+Put the draft flag, head SHA, PR timestamps, and recorded check start times in collapsible details.
+Dashboard snapshot details contain the issue update time, candidate section, branch and checkbox observations, and Dashboard controls.
+Show missing verification fields as “Not recorded”.
+When present, include retrieval status and errors in collapsible details with the original identifiers and retry information.
+Check results describe observations from the saved snapshot.
 
 ## Output and failures
 

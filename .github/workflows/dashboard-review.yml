@@ -1,0 +1,82 @@
+name: Live Renovate Dashboard review
+
+on:
+  workflow_call:
+    inputs:
+      dashboard_issue:
+        description: Dependency Dashboard issue number in this repository
+        required: true
+        type: string
+      require_ci_evidence:
+        description: >-
+          For live permission validation, require complete PR retrieval,
+          a GitHub Actions check run, and a commit status.
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+  checks: read
+  statuses: read
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out renodash
+        uses: actions/checkout@v7.0.1
+        with:
+          repository: gkzz/renodash
+          ref: 277992a559e9e665d3e1c1dc1d4fa0fd6bc019b9
+          persist-credentials: false
+
+      - name: Build renodash
+        env:
+          GOTOOLCHAIN: go1.27.4
+        run: go build -o "$RUNNER_TEMP/renodash" .
+
+      - name: Fetch Dashboard and linked PR metadata
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DASHBOARD_ISSUE: ${{ inputs.dashboard_issue }}
+          REQUIRE_CI_EVIDENCE: ${{ inputs.require_ci_evidence }}
+        run: |
+          if [[ ! "$DASHBOARD_ISSUE" =~ ^[1-9][0-9]*$ ]]; then
+            echo 'Enter a positive Dashboard issue number.' >&2
+            exit 1
+          fi
+
+          target="$GITHUB_REPOSITORY#$DASHBOARD_ISSUE"
+          # Also exercise the plain Dashboard lookup during the permission pilot.
+          if [[ "$REQUIRE_CI_EVIDENCE" == true ]]; then
+            "$RUNNER_TEMP/renodash" get "$target" > /dev/null
+          fi
+          "$RUNNER_TEMP/renodash" get --with-pr-metadata --without-workflow-name --allow-partial "$target" > "$RUNNER_TEMP/dashboard-with-prs.json"
+
+      - name: Publish the review
+        shell: bash
+        run: |
+          snapshot="$RUNNER_TEMP/dashboard-with-prs.json"
+          report="$RUNNER_TEMP/dashboard-review.md"
+          "$RUNNER_TEMP/renodash" summary < "$snapshot" > "$report"
+          if (( $(wc -c < "$report") > 1048576 )); then
+            echo "The Dashboard review exceeds the 1 MiB GitHub Job Summary limit." >&2
+            exit 1
+          fi
+          cat "$report" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify CI evidence
+        if: inputs.require_ci_evidence
+        shell: bash
+        run: |
+          snapshot="$RUNNER_TEMP/dashboard-with-prs.json"
+          jq -e '.retrieval.status == "complete"' "$snapshot" > /dev/null ||
+            { echo 'Some linked PRs could not be retrieved. See the Job Summary for details.' >&2; exit 1; }
+          jq -e 'any(.pull_requests[]?.checks[]?; .__typename == "CheckRun" and .appSlug == "github-actions")' "$snapshot" > /dev/null ||
+            { echo 'No GitHub Actions check run was observed.' >&2; exit 1; }
+          jq -e 'any(.pull_requests[]?.checks[]?; .__typename == "StatusContext")' "$snapshot" > /dev/null ||
+            { echo 'No commit status was observed.' >&2; exit 1; }
