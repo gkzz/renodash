@@ -124,7 +124,7 @@ func RenderReview(r io.Reader, w io.Writer) error {
 	case len(snapshot.Items) == 0:
 		fmt.Fprintln(&candidates, "\nNo update candidates")
 	default:
-		fmt.Fprintln(&candidates, "\n| Update | Action | PR | Checks |\n| --- | --- | --- | --- |")
+		fmt.Fprintln(&candidates, "\n| Update | Dashboard action | PR | Checks |\n| --- | --- | --- | --- |")
 		for _, item := range snapshot.Items {
 			pr, number := reviewCandidatePR(item.PRLink, repo, invalidLinks[item.PRLink])
 			checks := "Checks unavailable"
@@ -144,13 +144,19 @@ func RenderReview(r io.Reader, w io.Writer) error {
 
 	var report bytes.Buffer
 	fmt.Fprintln(&report, "# Renovate Dependency Dashboard review")
-	issueLabel := fmt.Sprintf("#%d", snapshot.Source.IssueNumber)
 	if repo != "" {
-		issueLabel = reviewText(repo) + issueLabel
+		fmt.Fprintf(&report, "\n**%s**\n", reviewText(repo))
 	}
-	fmt.Fprintf(&report, "\n[%s](%s)\n\nFetched at %s\n", issueLabel, issueURL, reviewText(snapshot.Source.FetchedAt))
+	fmt.Fprintf(&report, "\n[Dependency Dashboard #%d](%s) · Fetched at %s\n",
+		snapshot.Source.IssueNumber, issueURL, reviewText(snapshot.Source.FetchedAt))
 	fmt.Fprintln(&report, "\n## Overview\n\n| Candidates | Linked PRs | Bulk actions | Unknown controls |\n| --- | --- | --- | --- |")
 	fmt.Fprintf(&report, "| %s | %d | %d | %d |\n\n", candidateCount, len(linked), len(snapshot.BulkActions), len(snapshot.UnknownControls))
+	if snapshot.Retrieval != nil {
+		fmt.Fprintf(&report, "**PR metadata retrieval:** %s\n\n", reviewProvenance(snapshot.Retrieval.Status))
+		if snapshot.Retrieval.Status == "partial" {
+			fmt.Fprint(&report, "Some linked PR metadata could not be retrieved. See Dashboard snapshot details.\n\n")
+		}
+	}
 	report.Write(candidates.Bytes())
 	report.Write(prs.Bytes())
 	renderDashboardDetails(&report, snapshot)
@@ -194,8 +200,8 @@ func renderDashboardDetails(report *bytes.Buffer, snapshot reviewSnapshot) {
 			fmt.Fprintf(report, "- %s\n", reviewText(control))
 		}
 	}
-	if snapshot.Retrieval != nil {
-		fmt.Fprintf(report, "\n**PR metadata retrieval:** %s\n", reviewText(snapshot.Retrieval.Status))
+	if snapshot.Retrieval != nil && len(snapshot.Retrieval.Errors) > 0 {
+		fmt.Fprintln(report, "\n**PR metadata retrieval errors**")
 		for _, failure := range snapshot.Retrieval.Errors {
 			number := "—"
 			if failure.Number > 0 {
@@ -255,6 +261,10 @@ func renderReviewPRs(report *bytes.Buffer, prs *[]reviewPR, repo string, checksB
 		fmt.Fprintf(report, "- **Draft:** %s\n- **Head SHA:** %s\n- **Updated at:** %s\n- **Fetched at:** %s\n",
 			reviewFlag(pr.IsDraft), reviewProvenance(pr.HeadSHA), reviewProvenance(pr.UpdatedAt), reviewProvenance(pr.FetchedAt))
 		for _, check := range pr.Checks {
+			value := check.value()
+			if value != "" && !strings.EqualFold(strings.ReplaceAll(value, "_", " "), outcomeLabel(value)) {
+				fmt.Fprintf(report, "- **Check outcome value:** %s · %s\n", check.linkedName(), reviewText(value))
+			}
 			if check.StartedAt != "" && check.StartedAt != "0001-01-01T00:00:00Z" {
 				fmt.Fprintf(report, "- **Check start:** %s · %s\n", check.linkedName(), reviewText(check.StartedAt))
 			}
@@ -371,8 +381,13 @@ func outcomeLabel(value string) string {
 
 func reviewOutcome(value string) string {
 	outcome := outcomeLabel(value)
-	if value != "" {
-		outcome += " (" + reviewText(value) + ")"
+	switch outcome {
+	case "Success":
+		return "✅ Success"
+	case "Failure":
+		return "❌ Failure"
+	case "Pending":
+		return "⏳ Pending"
 	}
 	return outcome
 }
