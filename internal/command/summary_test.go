@@ -112,7 +112,9 @@ func TestSummaryCommand(t *testing.T) {
 		{name: "invalid", input: `{`, fail: true},
 		{name: "trailing value", input: `{` + source + `}{}`, fail: true},
 		{name: "unsafe URL", input: `{"source":{"issue_number":5,"issue_url":"javascript:alert(1)","fetched_at":"today"}}`, fail: true},
-		{name: "help", args: []string{"--help"}, want: []string{"Usage: renodash summary"}},
+		{name: "help", args: []string{"--help"}, want: []string{"Usage: renodash summary", "--output github-actions-summary"}},
+		{name: "unknown output", args: []string{"--output", "unknown"}, fail: true},
+		{name: "missing output value", args: []string{"--output"}, fail: true},
 		{name: "extra argument", args: []string{"file.json"}, fail: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

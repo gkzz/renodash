@@ -44,8 +44,8 @@ jobs:
       - name: Check out renodash
         uses: actions/checkout@v7.0.1
         with:
-          repository: gkzz/renodash
-          ref: 7d025d5549ccffe3c1e71be5908f1b47319df82d
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
           persist-credentials: false
 
       - name: Build renodash
@@ -105,13 +105,7 @@ jobs:
         shell: bash
         run: |
           snapshot="$RUNNER_TEMP/dashboard-with-prs.json"
-          report="$RUNNER_TEMP/dashboard-review.md"
-          "$RUNNER_TEMP/renodash" summary < "$snapshot" > "$report"
-          if (( $(wc -c < "$report") > 1048576 )); then
-            echo "The Dashboard review exceeds the 1 MiB GitHub Job Summary limit." >&2
-            exit 1
-          fi
-          cat "$report" >> "$GITHUB_STEP_SUMMARY"
+          "$RUNNER_TEMP/renodash" summary --output github-actions-summary < "$snapshot"
 
       - name: Verify CI evidence
         if: inputs.require_ci_evidence
