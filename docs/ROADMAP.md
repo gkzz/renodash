@@ -20,7 +20,8 @@ The [dependency review guide](dependency-review.md) describes the release cooldo
 
 Explore how reviews triggered by dependency update PRs could complement recurring Dashboard reviews.
 Explore which vulnerability data sources and tools users could opt into. See [Issue #80](https://github.com/gkzz/renodash/issues/80).
-Decide which observations belong in public reports and which need restricted access.
+Explore which project-specific vulnerability findings can appear in public workflows and which should stay in restricted environments, even when vulnerability information is public.
+Consider visibility across reports, GitHub Actions job summaries, workflow logs, artifacts, check annotations, and pull request comments.
 
 Further work will take shape through actual use.
 Feature scope, design, and timing remain open.
