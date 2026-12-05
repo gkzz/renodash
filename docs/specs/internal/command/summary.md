@@ -62,3 +62,4 @@ Input and output errors use the normal command exit codes and diagnostics.
 The [summary command](../../../../internal/command/summary.go) uses the [review renderer](../../../../internal/summary/review.go) for both outputs.
 The [Job Summary writer](../../../../internal/summary/job_summary.go) checks the size and appends the report.
 The [command tests](../../../../internal/command/summary_test.go) cover saved results, help, escaping, and invalid input.
+The [Job Summary output tests](../../../../internal/command/summary_output_test.go) cover Markdown separators, the size limit, and destination errors.
