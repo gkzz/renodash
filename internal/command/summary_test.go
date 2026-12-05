@@ -17,13 +17,14 @@ func TestSummaryCommand(t *testing.T) {
 		fail        bool
 	}{
 		{name: "partial", input: `{` + source + `,"items":[{"title":"<img>\n|[] https://example.org"}],"pull_requests":[{` + pr + `,"checks":[{"name":"build","conclusion":"SUCCESS"},{"context":"external","state":"ERROR"},{"name":"test","status":"IN_PROGRESS"},{"name":"missing"},{"name":"publish","conclusion":"SKIPPED"}]}],"retrieval":{"status":"partial","errors":[{"resource":"pull_request","repository":"gkzz/renodash","number":13,"code":"timeout","attempts":2,"retryable":true}]}}`,
-			want: []string{"2026-12-03T00:00:00Z", "2026-12-03T00:01:00Z", "abc123", "Success (SUCCESS)", "Failure (ERROR)", "Pending (IN&#95;PROGRESS)", "| missing | Unknown |", "| publish | Skipped (SKIPPED) |", "&lt;img&gt; &#124;&#91;&#93; https&#58;", "partial", "timeout", "#13", "gkzz/renodash", "Attempts: 2 · Retryable: true"}},
+			want: []string{"2026-12-03T00:00:00Z", "2026-12-03T00:01:00Z", "abc123", "| build | ✅ Success |", "| external | ❌ Failure |", "| test | ⏳ Pending |", "**Check outcome value:** external · ERROR", "**Check outcome value:** test · IN&#95;PROGRESS", "| missing | Unknown |", "| publish | Skipped |", "&lt;img&gt; &#124;&#91;&#93; https&#58;", "| 1 | 0 | 0 | 0 |\n\n**PR metadata retrieval:** partial\n\nSome linked PR metadata could not be retrieved. See Dashboard snapshot details.\n\n## Update candidates", "timeout", "#13", "gkzz/renodash", "Attempts: 2 · Retryable: true"}},
 		{name: "candidate evidence", input: `{` + source + `,"items":[
 			{"section":"Open","action":"rebase","title":"Same update","checked":true,"branch":"renovate/go","pr_link":"../pull/12"},
 			{"section":"Open","action":"rebase","title":"Same update","checked":false,"branch":"renovate/node","pr_link":"pull/13"},
 			{"title":"Older snapshot"},
 			{"title":"Invalid reference","checked":null,"pr_link":"javascript:alert(1)"}
 		]}`, want: []string{
+			"| Update | Dashboard action | PR | Checks |",
 			"| Same update | rebase | [#12](https://github.com/gkzz/renodash/pull/12) | Checks unavailable |",
 			"| Same update | rebase | [#13](https://github.com/gkzz/renodash/pull/13) | Checks unavailable |",
 			"| Older snapshot | Not recorded | No linked PR | — |",
@@ -56,7 +57,7 @@ func TestSummaryCommand(t *testing.T) {
 		{name: "mismatched Dashboard issue number", input: `{` + strings.Replace(source, "/issues/5", "/issues/6", 1) + `,"pull_requests":[{"number":12,"url":"https://github.com/other/repo/pull/99"}]}`, fail: true},
 		{name: "GitHub issue URL with an explicit port", input: `{` + strings.Replace(source, "github.com", "GITHUB.COM:443", 1) + `}`, fail: true},
 		{name: "action required check", input: `{` + source + `,"pull_requests":[{` + pr + `,"checks":[{"name":"publish","conclusion":"ACTION_REQUIRED"}]}]}`,
-			want: []string{"| publish | Action required (ACTION&#95;REQUIRED) |"}},
+			want: []string{"| publish | Action required |"}},
 		{name: "merge observations", input: `{` + source + `,"pull_requests":[{` + pr + `,"is_draft":false,"mergeable":"CONFLICTING","merge_state_status":"BLOCKED","updated_at":"2026-12-03T00:03:00Z"},
 			{"number":13,"url":"https://github.com/gkzz/renodash/pull/13","title":"Missing draft","state":"OPEN"},
 			{"number":14,"url":"https://github.com/gkzz/renodash/pull/14","title":"Null draft","state":"OPEN","is_draft":null},
@@ -83,6 +84,12 @@ func TestSummaryCommand(t *testing.T) {
 			"[#14](https://github.com/gkzz/renodash/pull/14)",
 		}},
 		{name: "relative PR URL without a known Dashboard repository", input: `{` + strings.Replace(source, "github.com", "example.org", 1) + `,"pull_requests":[{"number":12,"url":"../pull/12"}]}`, fail: true},
+		{name: "complete retrieval", input: `{` + source + `,"items":[],"pull_requests":[],"retrieval":{"status":"complete"}}`, want: []string{
+			"# Renovate Dependency Dashboard review\n\n**gkzz/renodash**\n\n[Dependency Dashboard #5](https://github.com/gkzz/renodash/issues/5) · Fetched at 2026-12-03T00:00:00Z",
+			"| 0 | 0 | 0 | 0 |\n\n**PR metadata retrieval:** complete\n\n## Update candidates",
+		}},
+		{name: "unknown check value", input: `{` + source + `,"pull_requests":[{` + pr + `,"checks":[{"name":"future","status":"NEW_VALUE"},{"name":"lint","conclusion":"NEUTRAL"}]}]}`,
+			want: []string{"| future | Unknown |", "| lint | Neutral |", "**Check outcome value:** future · NEW&#95;VALUE"}},
 		{name: "empty", input: `{` + source + `,"items":[],"pull_requests":[]}`, want: []string{"| 0 | 0 | 0 | 0 |", "No update candidates", "No PR observations"}},
 		{name: "null candidates", input: `{` + source + `,"items":null}`, want: []string{"| Not recorded | 0 | 0 | 0 |", "Candidates not recorded."}},
 		{name: "omitted candidates", input: `{` + source + `}`, want: []string{"| Not recorded | 0 | 0 | 0 |", "Candidates not recorded."}},
@@ -95,13 +102,13 @@ func TestSummaryCommand(t *testing.T) {
 			{"context":"external","state":"SUCCESS","targetUrl":"https://example.org/check/3?q=one&copy;&x=two"},
 			{"name":"fallback","status":"IN_PROGRESS","detailsUrl":"javascript:alert(1)","startedAt":"2026-12-03T00:02:00Z"}
 		]}]}`, want: []string{
-			"| [label](https://github.com/org/repo/actions/runs/1) | Failure (FAILURE) |",
-			"| [label](https://github.com/org/repo/actions/runs/2) | Failure (FAILURE) |",
-			"| [external](https://example.org/check/3?q=one&amp;copy;&amp;x=two) | Success (SUCCESS) |",
-			"| fallback | Pending (IN&#95;PROGRESS) |", "**Check start:** fallback · 2026-12-03T00:02:00Z",
+			"| [label](https://github.com/org/repo/actions/runs/1) | ❌ Failure |",
+			"| [label](https://github.com/org/repo/actions/runs/2) | ❌ Failure |",
+			"| [external](https://example.org/check/3?q=one&amp;copy;&amp;x=two) | ✅ Success |",
+			"| fallback | ⏳ Pending |", "**Check start:** fallback · 2026-12-03T00:02:00Z",
 		}},
 		{name: "IPv6 link", input: `{"source":{"issue_number":5,"issue_url":"https://[2001:db8::5]:8443/issues/5?x=[value]","fetched_at":"2026-12-03T00:00:00Z"},"items":[]}`,
-			want: []string{"[#5](https://[2001:db8::5]:8443/issues/5?x=%5Bvalue%5D)"}},
+			want: []string{"[Dependency Dashboard #5](https://[2001:db8::5]:8443/issues/5?x=%5Bvalue%5D)"}},
 		{name: "invalid", input: `{`, fail: true},
 		{name: "trailing value", input: `{` + source + `}{}`, fail: true},
 		{name: "unsafe URL", input: `{"source":{"issue_number":5,"issue_url":"javascript:alert(1)","fetched_at":"today"}}`, fail: true},
@@ -168,7 +175,7 @@ func TestOfflineGetToReviewSummary(t *testing.T) {
 		"- Branch: renovate/fixture-53",
 		"[#53](https://github.com/gkzz/renodash/pull/53)",
 		"Test / test",
-		"| [renovate/stability-days](https://docs.renovatebot.com/key-concepts/minimum-release-age/) | Success (SUCCESS) |",
+		"| [renovate/stability-days](https://docs.renovatebot.com/key-concepts/minimum-release-age/) | ✅ Success |",
 	)
 }
 

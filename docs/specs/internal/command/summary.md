@@ -15,12 +15,16 @@ Use `--help` or `-h` alone to print usage. Other arguments cause an error.
 
 ## Behavior
 
-The report opens with the Dashboard issue, fetch time, and counts for candidates, linked PRs, bulk actions, and unknown controls.
+The report opens with the Dashboard repository when known, the issue link, and the fetch time.
+The overview shows counts for candidates, linked PRs, bulk actions, and unknown controls.
+When recorded, the PR metadata retrieval status appears under these counts.
+A partial status points readers to Dashboard snapshot details for retrieval errors.
 Count each valid linked PR number once, including PRs whose metadata could not be retrieved.
 An empty `items` array shows zero and “No update candidates”.
 A missing or null `items` field shows “Not recorded” for the count and “Candidates not recorded” in the candidate section.
 
-Candidate rows show the update title, action, linked PR, and check counts.
+Candidate rows show the update title, Dashboard action, linked PR, and check counts.
+The Dashboard action comes from the saved candidate.
 Render inline Markdown link labels as plain title text.
 Resolve candidate links using the same GitHub repository and PR number rules as `get`.
 Invalid references, including those marked `invalid_link`, appear as escaped text.
@@ -30,11 +34,13 @@ Count recognized outcomes separately, including pending, neutral, and skipped, a
 
 Each PR section shows state, merge observations, and one row per check.
 Use the check name as a link when a valid details URL is available.
-Prefix the name with the workflow name when present, and include the observed outcome value.
+Prefix the name with the workflow name when present.
+Show check outcome labels with icons for success, failure, and pending.
+Keep any observed value that adds information to the label in the collapsible PR metadata.
 Put the draft flag, head SHA, PR timestamps, and recorded check start times in collapsible details.
 Dashboard snapshot details contain the issue update time, candidate section, branch and checkbox observations, and Dashboard controls.
 Show missing verification fields as “Not recorded”.
-When present, include retrieval status and errors in collapsible details with the original identifiers and retry information.
+Include retrieval errors in the collapsible Dashboard snapshot details with the original identifiers and retry information.
 Check results describe observations from the saved snapshot.
 
 ## Output and failures

@@ -4,15 +4,30 @@ on:
   workflow_call:
     inputs:
       dashboard_issue:
-        description: Dependency Dashboard issue number in this repository
+        description: Dependency Dashboard issue number in the target repository
         required: true
         type: string
+      dashboard_repository:
+        description: Target repository as OWNER/REPO. Defaults to the caller repository.
+        type: string
+        default: ''
+      upload_snapshot:
+        description: >-
+          Upload the fetched Dashboard JSON to the caller's workflow run.
+          The snapshot can include private PR metadata.
+          Artifact access and retention follow the caller repository's settings.
+        default: false
+        type: boolean
       require_ci_evidence:
         description: >-
           For live permission validation, require complete PR retrieval,
           a GitHub Actions check run, and a commit status.
         default: false
         type: boolean
+    secrets:
+      dashboard_token:
+        description: Read-only token for a target outside the caller repository
+        required: false
 
 permissions:
   contents: read
@@ -30,7 +45,7 @@ jobs:
         uses: actions/checkout@v7.0.1
         with:
           repository: gkzz/renodash
-          ref: 277992a559e9e665d3e1c1dc1d4fa0fd6bc019b9
+          ref: 7d025d5549ccffe3c1e71be5908f1b47319df82d
           persist-credentials: false
 
       - name: Build renodash
@@ -39,10 +54,13 @@ jobs:
         run: go build -o "$RUNNER_TEMP/renodash" .
 
       - name: Fetch Dashboard and linked PR metadata
+        id: fetch
         shell: bash
         env:
-          GH_TOKEN: ${{ github.token }}
+          CALLER_TOKEN: ${{ github.token }}
+          DASHBOARD_TOKEN: ${{ secrets.dashboard_token }}
           DASHBOARD_ISSUE: ${{ inputs.dashboard_issue }}
+          DASHBOARD_REPOSITORY: ${{ inputs.dashboard_repository }}
           REQUIRE_CI_EVIDENCE: ${{ inputs.require_ci_evidence }}
         run: |
           if [[ ! "$DASHBOARD_ISSUE" =~ ^[1-9][0-9]*$ ]]; then
@@ -50,12 +68,38 @@ jobs:
             exit 1
           fi
 
-          target="$GITHUB_REPOSITORY#$DASHBOARD_ISSUE"
+          repository="${DASHBOARD_REPOSITORY:-$GITHUB_REPOSITORY}"
+          if [[ ! "$repository" =~ ^[A-Za-z0-9_-]+/[A-Za-z0-9_.-]{1,100}$ ||
+                "${repository#*/}" == . || "${repository#*/}" == .. ]]; then
+            echo 'Enter a Dashboard repository as OWNER/REPO.' >&2
+            exit 1
+          fi
+
+          if [[ "${repository,,}" == "${GITHUB_REPOSITORY,,}" ]]; then
+            export GH_TOKEN="$CALLER_TOKEN"
+          elif [[ -n "${DASHBOARD_TOKEN//[[:space:]]/}" ]]; then
+            export GH_TOKEN="$DASHBOARD_TOKEN"
+          else
+            echo 'Pass the dashboard_token secret for a Dashboard outside the caller repository.' >&2
+            exit 1
+          fi
+
+          target="$repository#$DASHBOARD_ISSUE"
           # Also exercise the plain Dashboard lookup during the permission pilot.
           if [[ "$REQUIRE_CI_EVIDENCE" == true ]]; then
             "$RUNNER_TEMP/renodash" get "$target" > /dev/null
           fi
           "$RUNNER_TEMP/renodash" get --with-pr-metadata --without-workflow-name --allow-partial "$target" > "$RUNNER_TEMP/dashboard-with-prs.json"
+
+          echo "artifact_name=dashboard-${repository/\//+}-$DASHBOARD_ISSUE-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload Dashboard snapshot
+        if: inputs.upload_snapshot
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ${{ steps.fetch.outputs.artifact_name }}
+          path: ${{ runner.temp }}/dashboard-with-prs.json
+          if-no-files-found: error
 
       - name: Publish the review
         shell: bash

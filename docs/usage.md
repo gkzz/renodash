@@ -165,6 +165,61 @@ If individual PR requests fail, the Job Summary shows the available observations
 Set `require_ci_evidence: true` to check permissions with a Dashboard that has both CI result types.
 This mode fails the job after publishing the summary if PR retrieval is incomplete or either CI result type is missing.
 
+#### Review Dashboards across repositories
+
+> [!IMPORTANT]
+> Job Summaries appear in the caller repository and can contain information from private target repositories.
+> When reviewing a private repository, limit access to the workflow run and its report to the intended audience.
+>
+> The caller selects target repositories, configures token permissions, and controls report visibility.
+
+Set `dashboard_repository` to an `OWNER/REPO` value and pass the issue number in `dashboard_issue`.
+Store a read-only credential in the caller repository's Actions secrets as `DASHBOARD_REVIEW_TOKEN`.
+Give the credential access to the target repository with the read permissions listed above.
+Pass the stored credential to the reusable workflow as `dashboard_token`.
+When the target is the caller repository, the workflow uses the caller's `GITHUB_TOKEN`.
+
+Create the following workflow under `.github/workflows/` in the caller repository.
+Replace `RENODASH_COMMIT_SHA` with a full commit SHA that includes cross-repository support.
+Replace `OWNER/REPO` and `'5'` with the target repository and its Dashboard issue number.
+
+```yaml
+name: Review an external Renovate Dashboard
+on: workflow_dispatch
+
+jobs:
+  review:
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+      checks: read
+      statuses: read
+    uses: gkzz/renodash/.github/workflows/dashboard-review.yml@RENODASH_COMMIT_SHA
+    with:
+      dashboard_repository: OWNER/REPO
+      dashboard_issue: '5'
+    secrets:
+      dashboard_token: ${{ secrets.DASHBOARD_REVIEW_TOKEN }}
+```
+
+To review several Dashboards in one run, add `strategy.matrix.include` to the calling job.
+List one repository and issue number per entry, and pass them through `with`.
+Use `fail-fast: false` so a failed review leaves the other matrix jobs running.
+Each job publishes its own Summary.
+
+#### Save the Dashboard snapshot
+
+Set `upload_snapshot: true` under `with` to save `dashboard-with-prs.json` as an artifact in the caller's workflow run.
+Snapshot uploads are off by default.
+The JSON includes Dashboard data and any linked PR metadata that the workflow retrieved, even when some PR requests fail.
+
+Anyone signed in to GitHub with read access to the caller repository can download the artifact.
+Before enabling uploads for a private target, confirm that the caller repository's readers may access the snapshot.
+The artifact uses the caller repository's Actions retention settings.
+See [GitHub's artifact access guide](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts)
+and [artifact retention settings](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/remove-workflow-artifacts#setting-the-retention-period-for-an-artifact).
+
 ### Filter candidates
 
 With `jq`, you can display just the candidates:
