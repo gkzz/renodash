@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/gkzz/renodash/internal/github"
-	"github.com/gkzz/renodash/internal/summary"
 )
 
 // githubClient provides the GitHub operations used by the CLI.
@@ -42,7 +41,7 @@ func runWithClock(client githubClient, now func() time.Time, args []string, stdi
 
 func execute(client githubClient, now func() time.Time, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
-		_, err := fmt.Fprintln(stdout, "Usage: renodash parse [--format json]\n       renodash get [--with-pr-metadata [--allow-partial] [--without-workflow-name]] [--stdin | OWNER/REPO#ISSUE_NUMBER]\n       "+inspectPRUsage+"\n       renodash summary\n       renodash version\n\nParse standard input or fetch and parse a GitHub issue.\nUse summary to render saved Dashboard JSON as Markdown.\nUse version to show build information.")
+		_, err := fmt.Fprintln(stdout, "Usage: renodash parse [--format json]\n       renodash get [--with-pr-metadata [--allow-partial] [--without-workflow-name]] [--stdin | OWNER/REPO#ISSUE_NUMBER]\n       "+inspectPRUsage+"\n       renodash summary [--output github-actions-summary]\n       renodash version\n\nParse standard input or fetch and parse a GitHub issue.\nUse summary to render saved Dashboard JSON as Markdown.\nUse version to show build information.")
 		return err
 	}
 	if len(args) == 0 {
@@ -55,14 +54,7 @@ func execute(client githubClient, now func() time.Time, args []string, stdin io.
 		return executeInspectPR(client, now, args[1:], stdout)
 	}
 	if args[0] == "summary" {
-		if len(args) == 2 && (args[1] == "--help" || args[1] == "-h") {
-			_, err := fmt.Fprintln(stdout, "Usage: renodash summary\n\nRead saved Dashboard JSON from standard input and write Markdown.")
-			return err
-		}
-		if len(args) != 1 {
-			return fmt.Errorf("unexpected argument: %q", args[1])
-		}
-		return summary.RenderReview(stdin, stdout)
+		return executeSummary(args[1:], stdin, stdout)
 	}
 	if args[0] == "version" {
 		if len(args) == 2 && (args[1] == "--help" || args[1] == "-h") {
