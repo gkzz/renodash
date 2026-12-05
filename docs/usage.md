@@ -244,6 +244,17 @@ Once you have the JSON file, you can run `summary` without GitHub credentials or
 The report includes fetch times, PR head commit SHAs, check outcomes, and any retrieval errors.
 See the [summary specification](specs/internal/command/summary.md) for input requirements and check labels.
 
+### Write to a GitHub Actions Job Summary
+
+Run this command in a GitHub Actions step with a saved Dashboard snapshot.
+
+```sh
+renodash summary --output github-actions-summary < dashboard.json
+```
+
+This appends the report to the current step's summary without GitHub credentials or network access.
+The 1 MiB limit applies to the step's existing summary, the separator, and the new report together.
+
 ## Inspect one pull request
 
 Run `pr` to get details about a PR and check results for its current head commit.

@@ -19,19 +19,24 @@ func TestSummaryJobOutput(t *testing.T) {
 
 	for _, tc := range []struct {
 		name, input, wantError          string
-		existingSize                    int
+		existing, separator             string
 		unset, directory, missingParent bool
 	}{
-		{name: "append at limit", input: input, existingSize: limit - report.Len()},
-		{name: "reject over limit", input: input, existingSize: limit - report.Len() + 1, wantError: "1 MiB"},
-		{name: "invalid JSON", input: "{", existingSize: 10, wantError: "decode Dashboard JSON"},
+		{name: "empty file", input: input},
+		{name: "no trailing newline", input: input, existing: "Previous report", separator: "\n\n"},
+		{name: "one trailing newline", input: input, existing: "Previous report\n", separator: "\n"},
+		{name: "existing blank line", input: input, existing: "Previous report\n\n"},
+		{name: "existing CRLF blank line", input: input, existing: "Previous report\r\n\r\n"},
+		{name: "append at limit", input: input, existing: strings.Repeat("x", limit-report.Len()-2), separator: "\n\n"},
+		{name: "reject over limit", input: input, existing: strings.Repeat("x", limit-report.Len()-1), wantError: "1 MiB"},
+		{name: "invalid JSON", input: "{", existing: "unchanged", wantError: "decode Dashboard JSON"},
 		{name: "missing destination", input: input, unset: true, wantError: "GITHUB_STEP_SUMMARY"},
 		{name: "directory destination", input: input, directory: true, wantError: "Job Summary"},
 		{name: "open failure", input: input, missingParent: true, wantError: "open GitHub Job Summary"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "summary.md")
-			existing := bytes.Repeat([]byte{'x'}, tc.existingSize)
+			existing := []byte(tc.existing)
 			switch {
 			case tc.missingParent:
 				path = filepath.Join(filepath.Dir(path), "missing", "summary.md")
@@ -67,6 +72,7 @@ func TestSummaryJobOutput(t *testing.T) {
 			}
 			want := existing
 			if tc.wantError == "" {
+				want = append(want, tc.separator...)
 				want = append(want, report.Bytes()...)
 			}
 			got, err := os.ReadFile(path)

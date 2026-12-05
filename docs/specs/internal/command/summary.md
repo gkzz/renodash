@@ -49,7 +49,8 @@ Check results describe observations from the saved snapshot.
 
 By default, the command writes Markdown to standard output. It requires no network access or GitHub credentials.
 The `github-actions-summary` output appends the rendered Markdown to the file named by `GITHUB_STEP_SUMMARY` without writing to standard output.
-The command checks that the existing file and the new report together fit within 1 MiB before appending.
+If the file has content, the command adds enough newlines to separate it from the report with a blank line.
+The existing content, separator, and report must fit within the 1 MiB limit for the current step.
 An unset or empty destination, a size over the limit, or a file error returns exit code 1 and a diagnostic on standard error.
 Run one writer at a time for the step file. A write failure can leave part of the report in the file.
 An empty candidate list or a partial snapshot can produce a report successfully.
