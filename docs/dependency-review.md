@@ -112,8 +112,15 @@ Identify the product, distribution, ecosystem, and versions from the PR changes.
 Do not replace the official Node.js runtime with similarly named npm or distribution packages without evidence that their identities match.
 A lockfile can reference different distributions on different platforms; record which artifacts the assessment covers.
 
+The internal [Go target resolver](specs/internal/updatetarget/resolution.md) compares declared module versions from a pair of PR snapshots.
+A resolved target provides the module path, versions, manifest path, and comparison SHAs for later evidence collection.
+Report unresolved targets with their reasons and keep resolution status separate from the assessment results below.
+
 Assess old and proposed versions separately against authoritative affected ranges.
 Distinguish vulnerabilities fixed by the update from those remaining in its proposed version.
+Future evidence collectors can reuse a lookup for the same ecosystem, package identity, and version within a source.
+Preserve the association between every observation and each target's source manifest.
+Keep unresolved targets visible and leave identities with missing fields out of evidence requests.
 
 | Result | Meaning |
 | --- | --- |
@@ -132,6 +139,7 @@ CI aggregation remains optional until its cost and consistency rules are underst
 Treat a report as evidence for one commit at one time.
 PR updates and newly published advisories require reassessment; earlier reports do not automatically cover them.
 Read untrusted PR changes as data, use only necessary read permissions, and handle external text and URLs safely when rendering Markdown.
+Consider whether package identities and versions may be shared with an external source before sending them.
 
 ### Assessment pseudocode
 
