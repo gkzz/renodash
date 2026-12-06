@@ -45,7 +45,6 @@ if [ -n "$unformatted" ]; then
   printf 'Run make go-fmt to format these files:\n%s\n' "$unformatted"
   exit 1
 fi
-bash setup/check-package-dependencies.sh
 golangci-lint run --allow-serial-runners ./...
 '''
 

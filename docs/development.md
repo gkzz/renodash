@@ -85,7 +85,6 @@ There is no public Go library API.
 
 See [ADR 0002](adr/0002-internal-package-boundaries.md) for package dependencies and guidance on adding features.
 
-The Go lint task checks direct and indirect imports for the default build.
 `githubrepo` must stay independent of other internal packages.
 `summary` and `updatetarget`, when present, must stay independent of the GitHub API client.
 
