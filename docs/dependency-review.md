@@ -112,6 +112,10 @@ Identify the product, distribution, ecosystem, and versions from the PR changes.
 Do not replace the official Node.js runtime with similarly named npm or distribution packages without evidence that their identities match.
 A lockfile can reference different distributions on different platforms; record which artifacts the assessment covers.
 
+The internal [Go target resolver](specs/internal/updatetarget/resolution.md) compares declared module versions from a pair of PR snapshots.
+A resolved target provides the module path, versions, manifest path, and comparison SHAs for later evidence collection.
+Report unresolved targets with their reasons and keep resolution status separate from the assessment results below.
+
 Assess old and proposed versions separately against authoritative affected ranges.
 Distinguish vulnerabilities fixed by the update from those remaining in its proposed version.
 
