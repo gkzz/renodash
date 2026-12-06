@@ -63,6 +63,7 @@ var publicClient = client{
 
 // Collect explicitly sends eligible Go module names and versions to OSV.
 // Callers decide whether the supplied identities may be disclosed.
+// Callers should set a context deadline for the entire collection.
 func Collect(ctx context.Context, input updatetarget.Result) Result {
 	return collect(ctx, input, publicClient, time.Now)
 }
@@ -88,6 +89,10 @@ func collect(ctx context.Context, input updatetarget.Result, source client, now 
 			key := query{Package: packageIdentity{Name: target.Package, Ecosystem: target.Ecosystem}, Version: version}
 			if previous, ok := cache[key]; ok {
 				return previous
+			}
+			if ctx.Err() != nil {
+				value.Limitation = requestFailure(ctx, "request_failed")
+				return value
 			}
 			value.Advisories, value.Limitation = source.lookup(ctx, key)
 			checked := now().UTC()

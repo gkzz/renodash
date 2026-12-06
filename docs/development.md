@@ -81,6 +81,7 @@ Review each finding before updating dependencies or considering an exception.
 | `internal/dashboard` | Dashboard parsing and research context extraction |
 | `internal/summary` | Offline Markdown report rendering |
 | `internal/adapters/githubsummary` | File output for GitHub Actions Job Summary |
+| `internal/adapters/osv` | Opt-in OSV queries for declared Go module versions |
 
 There is no public Go library API.
 
@@ -91,6 +92,9 @@ See [ADR 0002](adr/0002-internal-package-boundaries.md) for package dependencies
 
 Group concrete adapters under `internal/adapters/` in their own Go packages.
 The CLI calls the Job Summary writer after it renders the Markdown report.
+The [OSV collection specification](specs/internal/adapters/osv/collection.md)
+describes coverage and caller responsibilities. Keep adapter identifiers
+independent of Go import paths, such as `osv` and `github-actions-summary`.
 
 See the [fixture documentation](../testdata/README.md) for sources, capture dates, and how derived fixtures were created. See [Releasing](release.md) for publishing instructions.
 

@@ -1,7 +1,7 @@
 # OSV evidence collection
 
 The internal OSV adapter gathers advisory observations for declared Go module
-versions in an [update target result](../updatetarget/resolution.md).
+versions in an [update target result](../../updatetarget/resolution.md).
 
 ## Integration choice
 
@@ -40,12 +40,48 @@ Queries for the same package and version share an observation within one
 collection. Targets remain in input order, each with its manifest path.
 Advisories within each observation are ordered by OSV ID.
 
+## Go version coverage
+
+[OSV-Scanner issue #1754](https://github.com/google/osv-scanner/issues/1754)
+describes an advisory range using repository tags that do not correspond to Go
+versions for the declared module path. This data problem can also affect a direct
+OSV package-version query. The
+[Go vulnerability database](https://go.dev/doc/security/vuln/database#note-on-versions)
+describes how reports may conservatively list all versions as affected when
+mapping upstream versions to Go module versions fails.
+
+At 15:03 UTC on December 6, 2026, a live `POST /v1/query` with ecosystem `Go`,
+module `golang.org/x/text`, and version `v0.3.3-0.20191230102452-929e72ca90de`
+returned eight advisory records in one page:
+
+- `GHSA-5rcv-m4m3-hfh7`, `GHSA-69ch-w2m2-3vjp`, and `GHSA-ppp9-7jff-5vj2`
+- `GO-2020-0015`, `GO-2021-0113`, `GO-2022-1059`, `GO-2026-5970`, and `GO-2026-6629`
+
+At 15:05 UTC, a separate request to the same endpoint with only the corresponding
+public commit, `929e72ca90deac4784bbe451caf10faa5b256ebe`, returned
+`CVE-2020-14040`, `CVE-2020-28852`, `CVE-2021-38561`, and `CVE-2022-32149`
+in one page. OSV uses commit queries for indexed Git ranges, which can cover
+different records from package-version queries. See the
+[OSV API query rules](https://google.github.io/osv.dev/post-v1-query/).
+
+This observation supports retaining the exact declared package and version for
+the existing query. Coverage still depends on OSV's indexed records and the
+accuracy of their module identities and ranges. Treat a completed no-match as
+an observation limited to that query and those sources. The adapter does not
+resolve commits or infer a version from repository tags.
+
 ## Replies and partial results
 
 The adapter follows page tokens, including tokens from pages with no advisory
 records. It follows at most 16 pages, reads at most 4 MiB per page, and rejects
 repeated tokens. A request can take at most 25 seconds and a paginated lookup
 at most 60 seconds. The caller's context can set a shorter deadline.
+Queries run sequentially. Callers should set a deadline for the entire collection
+suited to their execution environment. When the context ends, the adapter
+keeps completed observations and matches from earlier pages. Sides without
+a cached observation or completed lookup remain incomplete. An incomplete
+lookup with no matches is `Unknown`. Sides skipped after cancellation or a
+deadline have no observation timestamp.
 
 An empty JSON object is a valid result with no matches.
 Malformed responses and invalid records leave coverage incomplete.
@@ -73,6 +109,18 @@ time. Known matches remain visible alongside limitations.
 | `failed` | At least one side did not complete, and all observations are unknown. |
 
 Skipped sides count as incomplete.
+
+## Advisory counts
+
+An advisory record has its own OSV ID and can carry aliases. An advisory
+match is one active record returned for one queried module version. The same
+record can match several versions, and records with different IDs can describe
+the same vulnerability. A change from eight matching records to two
+measures record counts. The adapter does not count unique vulnerabilities.
+Before reporting that a record no longer applies, downstream comparisons must
+account for incomplete lookups and limits in source coverage.
+
+## Coverage boundaries
 
 An empty target list carries no vulnerability assessment. The caller tracks
 PR discovery and snapshot retrieval coverage. A completed OSV lookup does not

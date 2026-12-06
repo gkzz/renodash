@@ -169,3 +169,42 @@ func TestCollectRetainsMatchWhenPaginationFails(t *testing.T) {
 		t.Fatalf("unexpected collection: %+v", got)
 	}
 }
+
+func TestCollectPreservesCompletedObservationsAfterCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	const name = "example.org/module"
+	first := updatetarget.Target{
+		Ecosystem: "Go", Package: name, Resolution: updatetarget.Resolved,
+		CurrentVersion: "v1.0.0", ProposedVersion: "v1.1.0",
+	}
+	second := first
+	second.SourceFile = "nested/go.mod"
+	second.ProposedVersion = "v1.2.0"
+
+	calls := 0
+	source := testClient(func(r *http.Request) (*http.Response, error) {
+		calls++
+		if calls == 1 {
+			return response(http.StatusOK, advisoryPage(name)), nil
+		}
+		cancel()
+		return nil, r.Context().Err()
+	})
+	got := collect(ctx, updatetarget.Result{Targets: []updatetarget.Target{first, second}}, source, time.Now)
+	if calls != 2 || got.CollectionStatus != "partial" || len(got.Targets) != 2 {
+		t.Fatalf("unexpected collection (%d calls): %+v", calls, got)
+	}
+	for _, target := range got.Targets {
+		if current := target.Current; current.Assessment != Affected || !current.Complete || len(current.Advisories) != 1 {
+			t.Fatalf("completed observation lost: %+v", current)
+		}
+		if proposed := target.Proposed; proposed.Assessment != Unknown || proposed.Complete || proposed.Limitation != "canceled" {
+			t.Fatalf("unexpected canceled observation: %+v", proposed)
+		}
+	}
+	if got.Targets[0].Proposed.CheckedAt == nil || got.Targets[1].Proposed.CheckedAt != nil {
+		t.Fatalf("observation timestamps should distinguish attempted and skipped lookups: %+v", got.Targets)
+	}
+}
