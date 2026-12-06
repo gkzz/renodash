@@ -1,10 +1,11 @@
-// Package githubref handles GitHub repository identifiers and issue and pull request links.
-package githubref
+// Package githubrepo handles GitHub repository identifiers and issue and pull request links.
+package githubrepo
 
 import "strings"
 
-// ValidRepository reports whether value has the supported owner/repo format.
-func ValidRepository(value string) bool {
+// ValidFullName reports whether value follows the supported owner/repo name rules.
+// URL parsers check escaped path segments separately because they accept a different format.
+func ValidFullName(value string) bool {
 	owner, repo, ok := strings.Cut(value, "/")
 	return ok && validOwner(owner) && validRepo(repo)
 }

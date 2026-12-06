@@ -5,12 +5,12 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/gkzz/renodash/internal/githubref"
+	"github.com/gkzz/renodash/internal/githubrepo"
 )
 
 func parseIssueRef(value string) (string, int, error) {
 	repo, numberText, ok := strings.Cut(value, "#")
-	if !ok || !githubref.ValidRepository(repo) || numberText == "" {
+	if !ok || !githubrepo.ValidFullName(repo) || numberText == "" {
 		return "", 0, errors.New("invalid issue reference: expected OWNER/REPO#ISSUE_NUMBER")
 	}
 	for _, c := range numberText {

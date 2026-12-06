@@ -72,7 +72,7 @@ Local owner checks allow a broad format to support existing accounts. They do no
 ### How `parseIssueRef` works
 
 1. Use `strings.Cut` to split at the first `#`.
-2. Check the owner and repository with `githubref.ValidRepository`.
+2. Check the owner and repository with `githubrepo.ValidFullName`.
 3. Require a nonempty issue number containing only ASCII digits `0`–`9`.
 4. Convert it to `int` with `strconv.Atoi`. Reject conversion errors and values below 1.
 
@@ -90,7 +90,7 @@ URL matching and metadata checks after fetching remain separate.
 
 ## Implementation and test evidence
 
-- Implementation: [`parseIssueRef`](../../../../internal/command/validation.go) and the shared [repository validator](../../../../internal/githubref/repository.go).
+- Implementation: [`parseIssueRef`](../../../../internal/command/validation.go) and the shared [repository validator](../../../../internal/githubrepo/repository.go).
 - Tests: `TestParseIssueRef` in [validation_test.go](../../../../internal/command/validation_test.go) covers name formats, character and length limits, and issue number boundaries.
 
 ### Reading the Go code
