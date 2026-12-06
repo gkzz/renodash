@@ -5,6 +5,7 @@ Future evidence adapters can use this internal resolver to identify declared Go 
 ## Input and validation
 
 Pass the repository as `owner/repo`, a positive PR number, the full 40-character base and head commit SHAs, and the changed dependency files.
+The repository identifier uses the [same name rules as CLI issue references](../command/validation.md).
 Each file has a unique repository-relative path and two byte slices with the contents from those commits.
 A nil slice means the snapshot is unavailable or the file is absent at that revision.
 The caller discovers the changed paths and retrieves regular file contents by immutable SHA.
@@ -31,7 +32,10 @@ A change to the replacement directives also produces a file-level limitation, ev
 The resolver leaves a whole file unresolved when either snapshot is missing, the parser rejects its contents, or both snapshots declare different main module paths.
 Duplicate requirements or replacement keys leave that file unresolved. Other supplied files can still produce targets.
 A supplied manifest with another basename produces an unsupported-manifest result.
-A valid comparison without target changes returns an empty target list.
+An empty file list or a valid comparison without target changes returns an empty target list (`"targets": []`).
+Callers track file discovery separately so they can distinguish an empty comparison from a discovery failure.
+If a known file lacks a snapshot, pass a nil snapshot for that revision to preserve the file-level limitation.
+An empty target list describes the supplied comparison and carries no vulnerability assessment.
 
 ## Scope and provenance
 

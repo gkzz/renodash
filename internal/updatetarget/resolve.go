@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/gkzz/renodash/internal/githubrepo"
+
 	"golang.org/x/mod/modfile"
 	"golang.org/x/mod/module"
 )
@@ -53,8 +55,7 @@ type Result struct {
 
 // Resolve compares regular file snapshots from the supplied commits.
 func Resolve(rev Revisions, files []File) (Result, error) {
-	owner, repo, ok := strings.Cut(rev.Repository, "/")
-	if !ok || owner == "" || repo == "" || strings.Contains(repo, "/") ||
+	if !githubrepo.ValidFullName(rev.Repository) ||
 		rev.PullRequest <= 0 || !validSHA(rev.BaseSHA) || !validSHA(rev.HeadSHA) {
 		return Result{}, errors.New("update target resolution requires a repository, PR number, and full commit SHAs")
 	}

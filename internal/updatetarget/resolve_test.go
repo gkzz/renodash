@@ -139,6 +139,11 @@ func TestResolveUnresolvedTargets(t *testing.T) {
 			},
 		},
 		{
+			name: "duplicate replacement key",
+			file: File{Path: "go.mod", Base: goMod(base), Head: goMod(head + "replace example.com/alpha => ../first\nreplace example.com/alpha => ../second\n")},
+			want: []Target{{Ecosystem: "Go", Resolution: Unresolved, Limitation: "head_duplicate_replacement"}},
+		},
+		{
 			name: "empty replacement path",
 			file: File{Path: "go.mod", Base: goMod(base), Head: goMod(head + "replace example.com/alpha => \"\" v1.0.0\n")},
 			want: []Target{invalidHead},
@@ -170,6 +175,45 @@ func TestResolveUnresolvedTargets(t *testing.T) {
 	}
 }
 
+func TestResolveEmptyTargets(t *testing.T) {
+	manifest := goMod("require example.com/alpha v1.2.0\n")
+	for _, tt := range []struct {
+		name  string
+		files []File
+	}{
+		{name: "no files"},
+		{name: "unchanged manifest", files: []File{{Path: "go.mod", Base: manifest, Head: manifest}}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := Resolve(revisions, tt.files)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diff := cmp.Diff([]Target{}, got.Targets); diff != "" {
+				t.Fatalf("targets mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestResolveRetainsResultsAlongsideInvalidManifest(t *testing.T) {
+	base := goMod("require example.com/alpha v1.2.0\n")
+	got, err := Resolve(revisions, []File{
+		{Path: "tools/go.mod", Base: base, Head: goMod("require (\n")},
+		{Path: "go.mod", Base: base, Head: goMod("require example.com/alpha v1.3.0\n")},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Target{
+		{Ecosystem: "Go", Package: "example.com/alpha", CurrentVersion: "v1.2.0", ProposedVersion: "v1.3.0", SourceFile: "go.mod", Resolution: Resolved},
+		{Ecosystem: "Go", SourceFile: "tools/go.mod", Resolution: Unresolved, Limitation: "head_invalid_manifest"},
+	}
+	if diff := cmp.Diff(want, got.Targets); diff != "" {
+		t.Fatalf("targets mismatch (-want +got):\n%s", diff)
+	}
+}
+
 func TestResolveInvalidInput(t *testing.T) {
 	badRevision := revisions
 	badRevision.HeadSHA = "main"
@@ -179,6 +223,10 @@ func TestResolveInvalidInput(t *testing.T) {
 		files     []File
 	}{
 		{name: "branch in place of SHA", revisions: badRevision},
+		{name: "owner contains a space", revisions: Revisions{Repository: "owner name/project", PullRequest: 123, BaseSHA: revisions.BaseSHA, HeadSHA: revisions.HeadSHA}},
+		{name: "owner starts with a space", revisions: Revisions{Repository: " owner/project", PullRequest: 123, BaseSHA: revisions.BaseSHA, HeadSHA: revisions.HeadSHA}},
+		{name: "repository is a parent path", revisions: Revisions{Repository: "owner/..", PullRequest: 123, BaseSHA: revisions.BaseSHA, HeadSHA: revisions.HeadSHA}},
+		{name: "PR number is zero", revisions: Revisions{Repository: revisions.Repository, BaseSHA: revisions.BaseSHA, HeadSHA: revisions.HeadSHA}},
 		{name: "invalid path", revisions: revisions, files: []File{{Path: "../go.mod"}}},
 		{name: "duplicate path", revisions: revisions, files: []File{{Path: "go.mod"}, {Path: "go.mod"}}},
 	}
