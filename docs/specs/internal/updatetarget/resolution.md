@@ -45,7 +45,8 @@ If a replacement applies to either version, the resolver reports an unresolved t
 An applicable local replacement allows a valid import path without a domain name. Other dependencies in that file remain eligible for resolution.
 Go's manifest parser checks local replacement paths using the host operating system's rules.
 For example, a replacement directory with Windows path separators can make the manifest invalid on Linux.
-An empty replacement destination makes the manifest invalid.
+A malformed replacement source path or an empty destination makes the manifest invalid.
+A versioned replacement destination must have a valid Go module path and a matching major version.
 A change to the replacement directives also produces a file-level limitation, even when no declared dependency matches a changed directive.
 The resolver leaves a whole file unresolved when either snapshot is missing, the parser rejects its contents, or both snapshots declare different main module paths.
 Duplicate requirements or replacement keys leave that file unresolved. Other supplied files can still produce targets.

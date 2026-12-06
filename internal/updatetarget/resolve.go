@@ -181,7 +181,10 @@ func parseManifest(filename string, data []byte) (manifest, string) {
 		replacements: make(map[module.Version]module.Version, len(file.Replace)),
 	}
 	for _, replacement := range file.Replace {
-		if replacement.New.Path == "" {
+		if module.CheckImportPath(replacement.Old.Path) != nil || replacement.New.Path == "" {
+			return manifest{}, "invalid_manifest"
+		}
+		if replacement.New.Version != "" && module.Check(replacement.New.Path, replacement.New.Version) != nil {
 			return manifest{}, "invalid_manifest"
 		}
 		if _, exists := parsed.replacements[replacement.Old]; exists {

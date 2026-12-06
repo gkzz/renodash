@@ -154,6 +154,21 @@ func TestResolveUnresolvedTargets(t *testing.T) {
 			want: []Target{{Ecosystem: "Go", Package: "example.com/alpha", CurrentVersion: "v1.2.0", ProposedVersion: "v1.3.0", Resolution: Resolved}},
 		},
 		{
+			name: "replacement destination major mismatch",
+			file: File{Path: "go.mod", Base: goMod(base), Head: goMod(head + "replace example.com/beta => example.org/fork/v2 v1.8.0\n")},
+			want: []Target{invalidHead},
+		},
+		{
+			name: "invalid versioned replacement destination path",
+			file: File{Path: "go.mod", Base: goMod(base), Head: goMod(head + "replace example.com/beta => example.org/fork@bad v1.8.0\n")},
+			want: []Target{invalidHead},
+		},
+		{
+			name: "invalid replacement source path",
+			file: File{Path: "go.mod", Base: goMod(base), Head: goMod(head + "replace example.com/beta@bad v1.2.0 => ../local\n")},
+			want: []Target{invalidHead},
+		},
+		{
 			name: "unsupported ecosystem",
 			file: File{Path: "package.json", Base: []byte("{}"), Head: []byte("{}")},
 			want: []Target{{Resolution: Unresolved, Limitation: "unsupported_manifest"}},
@@ -199,7 +214,7 @@ func TestResolveEmptyTargets(t *testing.T) {
 func TestResolveRetainsResultsAlongsideManifestLimitations(t *testing.T) {
 	base := goMod("require example.com/alpha v1.2.0\n")
 	got, err := Resolve(revisions, []File{
-		{Path: "tools/go.mod", Base: base, Head: goMod("require (\n")},
+		{Path: "tools/go.mod", Base: base, Head: goMod("require example.com/alpha v1.3.0\nreplace example.com/beta => example.org/fork/v2 v1.8.0\n")},
 		{Path: "missing/go.mod", Base: base},
 		{Path: "package.json"},
 		{Path: "go.mod", Base: base, Head: goMod("require example.com/alpha v1.3.0\n")},
