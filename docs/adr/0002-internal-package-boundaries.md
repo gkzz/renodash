@@ -1,7 +1,8 @@
 # ADR 0002. Internal package boundaries
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-06
+- Approval: [PR #147 Notes](https://github.com/gkzz/renodash/pull/147#notes)
 
 ## Context
 
