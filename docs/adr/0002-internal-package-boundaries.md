@@ -5,10 +5,9 @@
 
 ## Context
 
-The `get` command and the offline summary both resolve PR links within a
-Dashboard repository. The summary imported the GitHub client package to do
-this. The update target resolver in [PR #147] also needs to check repository
-names before inspecting manifest contents.
+Before [PR #148], the offline summary imported the GitHub client package to
+resolve PR links within a Dashboard repository. The update target resolver
+in [PR #147] also needs to check repository names before parsing manifests.
 
 ## Decision drivers
 
@@ -60,8 +59,10 @@ The summary can check GitHub links with only the identifier package.
 Current transport and offline tests continue to exercise their original
 contracts. The link tests live beside the link parsers.
 
-Place manifest parsing and update target resolution with the feature that uses
-them. Add evidence clients when their operations are needed. Keep version
+Keep manifest parsing in `updatetarget`. It takes snapshots from its caller
+and reuses `githubrepo` for repository names. Snapshot retrieval belongs to
+the caller. See the [resolution contract](../specs/internal/updatetarget/resolution.md).
+Add evidence clients when their operations are needed. Keep version
 evaluation and review aggregation with the code that interprets those results.
 Move a workflow into a feature package when it needs to run outside the CLI
 or when coordinating two or more services requires its own failure or retry
@@ -91,3 +92,4 @@ policy. Define any required interfaces where that workflow consumes them.
   describe the next resolution and evidence work.
 
 [PR #147]: https://github.com/gkzz/renodash/pull/147
+[PR #148]: https://github.com/gkzz/renodash/pull/148

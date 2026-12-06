@@ -196,10 +196,12 @@ func TestResolveEmptyTargets(t *testing.T) {
 	}
 }
 
-func TestResolveRetainsResultsAlongsideInvalidManifest(t *testing.T) {
+func TestResolveRetainsResultsAlongsideManifestLimitations(t *testing.T) {
 	base := goMod("require example.com/alpha v1.2.0\n")
 	got, err := Resolve(revisions, []File{
 		{Path: "tools/go.mod", Base: base, Head: goMod("require (\n")},
+		{Path: "missing/go.mod", Base: base},
+		{Path: "package.json"},
 		{Path: "go.mod", Base: base, Head: goMod("require example.com/alpha v1.3.0\n")},
 	})
 	if err != nil {
@@ -207,6 +209,8 @@ func TestResolveRetainsResultsAlongsideInvalidManifest(t *testing.T) {
 	}
 	want := []Target{
 		{Ecosystem: "Go", Package: "example.com/alpha", CurrentVersion: "v1.2.0", ProposedVersion: "v1.3.0", SourceFile: "go.mod", Resolution: Resolved},
+		{Ecosystem: "Go", SourceFile: "missing/go.mod", Resolution: Unresolved, Limitation: "head_missing_manifest"},
+		{SourceFile: "package.json", Resolution: Unresolved, Limitation: "unsupported_manifest"},
 		{Ecosystem: "Go", SourceFile: "tools/go.mod", Resolution: Unresolved, Limitation: "head_invalid_manifest"},
 	}
 	if diff := cmp.Diff(want, got.Targets); diff != "" {
