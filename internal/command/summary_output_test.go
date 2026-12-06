@@ -19,9 +19,11 @@ func TestSummaryJobOutput(t *testing.T) {
 	for _, tc := range []struct {
 		name, input, wantError string
 		existing               string
+		unsetDestination       bool
 	}{
 		{name: "empty file", input: input},
 		{name: "invalid JSON", input: "{", existing: "unchanged", wantError: "decode Dashboard JSON"},
+		{name: "missing destination", input: input, wantError: "GITHUB_STEP_SUMMARY is not set", unsetDestination: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "summary.md")
@@ -29,7 +31,11 @@ func TestSummaryJobOutput(t *testing.T) {
 			if err := os.WriteFile(path, existing, 0o600); err != nil {
 				t.Fatal(err)
 			}
-			t.Setenv("GITHUB_STEP_SUMMARY", path)
+			destination := path
+			if tc.unsetDestination {
+				destination = ""
+			}
+			t.Setenv("GITHUB_STEP_SUMMARY", destination)
 			var out, diagnostic bytes.Buffer
 			args := []string{"summary", "--output", "github-actions-summary"}
 			code := runWithClient(nil, args, strings.NewReader(tc.input), &out, &diagnostic)
