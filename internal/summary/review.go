@@ -11,7 +11,7 @@ import (
 	"unicode"
 
 	"github.com/gkzz/renodash/internal/dashboard"
-	"github.com/gkzz/renodash/internal/github"
+	"github.com/gkzz/renodash/internal/githubrepo"
 )
 
 type reviewSnapshot struct {
@@ -88,7 +88,7 @@ func RenderReview(r io.Reader, w io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("issue URL: %w", err)
 	}
-	repo, ok := github.IssueRepository(snapshot.Source.IssueURL, snapshot.Source.IssueNumber)
+	repo, ok := githubrepo.FromIssueURL(snapshot.Source.IssueURL, snapshot.Source.IssueNumber)
 	if !ok {
 		// linkURL already validated the source URL.
 		issue, _ := url.Parse(snapshot.Source.IssueURL)
@@ -231,7 +231,7 @@ func renderReviewPRs(report *bytes.Buffer, prs *[]reviewPR, repo string, checksB
 		}
 		rawURL := pr.URL
 		if repo != "" {
-			resolved, number, err := github.ResolveDashboardPRLink(rawURL, repo)
+			resolved, number, err := githubrepo.ResolvePRLink(rawURL, repo)
 			if err != nil {
 				return fmt.Errorf("PR %d URL: %w", pr.Number, err)
 			}
@@ -279,7 +279,7 @@ func reviewCandidatePR(raw, repo string, invalid bool) (string, int) {
 		return "No linked PR", 0
 	}
 	if repo != "" && !invalid {
-		destination, number, err := github.ResolveDashboardPRLink(raw, repo)
+		destination, number, err := githubrepo.ResolvePRLink(raw, repo)
 		if err == nil {
 			if link, err := linkURL(destination); err == nil {
 				return fmt.Sprintf("[#%d](%s)", number, link), number

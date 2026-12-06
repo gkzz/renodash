@@ -77,10 +77,16 @@ Review each finding before updating dependencies or considering an exception.
 | `main.go` | CLI entry point |
 | `internal/command` | Command arguments, Dashboard collection, output, and exit handling |
 | `internal/github` | GitHub transport, credentials, error classification, and retries |
+| `internal/githubrepo` | Repository name validation and GitHub issue and PR link parsing |
 | `internal/dashboard` | Dashboard parsing and research context extraction |
 | `internal/summary` | Offline Actions Summary rendering |
 
 There is no public Go library API.
+
+See [ADR 0002](adr/0002-internal-package-boundaries.md) for package dependencies and guidance on adding features.
+
+`githubrepo` must stay independent of other internal packages.
+`summary` and `updatetarget`, when present, must stay independent of the GitHub API client.
 
 See the [fixture documentation](../testdata/README.md) for sources, capture dates, and how derived fixtures were created. See [Releasing](release.md) for publishing instructions.
 
