@@ -54,6 +54,17 @@ Git branch and tag management and update target resolution are outside
 metadata against the request, coordinates collection, and owns the CLI JSON
 envelopes. Dashboard parsing and summary rendering have their own packages.
 
+### Adapter packages (proposed in [PR #150])
+
+Group concrete evidence and output adapters under `internal/adapters/`.
+Give each adapter its own Go package.
+This directory groups adapters by responsibility. Each package can expose its
+own API without a shared adapter interface or registry.
+
+Keep evidence collection, report rendering, and output delivery as separate
+responsibilities. Introduce shared abstractions when concrete implementations
+show a need for them.
+
 ## Consequences
 
 The summary can check GitHub links with only the identifier package.
@@ -94,3 +105,4 @@ policy. Define any required interfaces where that workflow consumes them.
 
 [PR #147]: https://github.com/gkzz/renodash/pull/147
 [PR #148]: https://github.com/gkzz/renodash/pull/148
+[PR #150]: https://github.com/gkzz/renodash/pull/150
