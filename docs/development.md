@@ -79,7 +79,8 @@ Review each finding before updating dependencies or considering an exception.
 | `internal/github` | GitHub transport, credentials, error classification, and retries |
 | `internal/githubrepo` | Repository name validation and GitHub issue and PR link parsing |
 | `internal/dashboard` | Dashboard parsing and research context extraction |
-| `internal/summary` | Offline Actions Summary rendering |
+| `internal/summary` | Offline Markdown report rendering |
+| `internal/adapters/githubsummary` | File output for GitHub Actions Job Summary |
 
 There is no public Go library API.
 
@@ -87,6 +88,9 @@ See [ADR 0002](adr/0002-internal-package-boundaries.md) for package dependencies
 
 `githubrepo` must stay independent of other internal packages.
 `summary` and `updatetarget`, when present, must stay independent of the GitHub API client.
+
+Group concrete adapters under `internal/adapters/` in their own Go packages.
+The CLI calls the Job Summary writer after it renders the Markdown report.
 
 See the [fixture documentation](../testdata/README.md) for sources, capture dates, and how derived fixtures were created. See [Releasing](release.md) for publishing instructions.
 
