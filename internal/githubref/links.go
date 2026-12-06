@@ -1,4 +1,4 @@
-package github
+package githubref
 
 import (
 	"fmt"

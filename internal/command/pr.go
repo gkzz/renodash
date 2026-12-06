@@ -8,7 +8,7 @@ import (
 	"time"
 
 	dashpkg "github.com/gkzz/renodash/internal/dashboard"
-	"github.com/gkzz/renodash/internal/github"
+	"github.com/gkzz/renodash/internal/githubref"
 )
 
 // Keep GitHub's check fields unchanged: CheckRun and StatusContext use different
@@ -28,7 +28,7 @@ type pullRequestMetadata struct {
 }
 
 func linkedPRNumber(link, repo string) (int, error) {
-	_, number, err := github.ResolveDashboardPRLink(link, repo)
+	_, number, err := githubref.ResolveDashboardPRLink(link, repo)
 	return number, err
 }
 

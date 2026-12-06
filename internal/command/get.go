@@ -15,7 +15,7 @@ import (
 	"time"
 
 	dashpkg "github.com/gkzz/renodash/internal/dashboard"
-	"github.com/gkzz/renodash/internal/github"
+	"github.com/gkzz/renodash/internal/githubref"
 )
 
 type issueSource struct {
@@ -167,7 +167,7 @@ func matchesIssueURL(rawURL, repo string, number int) bool {
 }
 
 func issueRepositoryFromURL(rawURL, repo string, number int) (string, bool) {
-	canonical, ok := github.IssueRepository(rawURL, number)
+	canonical, ok := githubref.IssueRepository(rawURL, number)
 	return canonical, ok && strings.EqualFold(canonical, repo)
 }
 

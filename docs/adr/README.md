@@ -20,3 +20,4 @@ The status records approval of the decision, rather than implementation progress
 | ADR | Title | Status |
 | --- | --- | --- |
 | 0001 | [Go test comparison strategy](0001-go-test-comparison-strategy.md) | Accepted |
+| 0002 | [Internal package boundaries](0002-internal-package-boundaries.md) | Proposed |

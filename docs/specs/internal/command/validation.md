@@ -72,10 +72,9 @@ Local owner checks allow a broad format to support existing accounts. They do no
 ### How `parseIssueRef` works
 
 1. Use `strings.Cut` to split at the first `#`.
-2. Split the first part at `/` and require exactly two parts: owner and repository.
-3. Check the names with `validOwner` and `validRepo`.
-4. Require a nonempty issue number containing only ASCII digits `0`–`9`.
-5. Convert it to `int` with `strconv.Atoi`. Reject conversion errors and values below 1.
+2. Check the owner and repository with `githubref.ValidRepository`.
+3. Require a nonempty issue number containing only ASCII digits `0`–`9`.
+4. Convert it to `int` with `strconv.Atoi`. Reject conversion errors and values below 1.
 
 | Case | Behavior |
 | --- | --- |
@@ -91,7 +90,7 @@ URL matching and metadata checks after fetching remain separate.
 
 ## Implementation and test evidence
 
-- Implementation: `parseIssueRef`, `validOwner`, and `validRepo` in [validation.go](../../../../internal/command/validation.go).
+- Implementation: [`parseIssueRef`](../../../../internal/command/validation.go) and the shared [repository validator](../../../../internal/githubref/repository.go).
 - Tests: `TestParseIssueRef` in [validation_test.go](../../../../internal/command/validation_test.go) covers name formats, character and length limits, and issue number boundaries.
 
 ### Reading the Go code
@@ -106,7 +105,7 @@ func asciiAlphanumeric(c rune) bool {
 
 - `bool` represents `true` or `false`.
 - Name checks return a boolean. `parseIssueRef` builds the user-facing error.
-- `!validOwner(parts[0])` means the owner is invalid.
+- `validOwner(owner)` reports whether the owner follows the supported name format.
 
 ```go
 for _, c := range owner {
@@ -127,7 +126,7 @@ for _, c := range owner {
 
 Invalid UTF-8 also fails the character check.
 Operator precedence is NOT, comparison, AND, then OR. Parentheses can make groups explicit.
-In `len(parts) != 2 || !validOwner(parts[0])`, skipping the right side prevents access to a missing element.
+In `ok && validOwner(owner) && validRepo(repo)`, the name checks run only after a slash is found.
 
 ```go
 for _, tt := range tests {
