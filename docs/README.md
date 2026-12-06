@@ -47,7 +47,7 @@ Start with the [specification template](templates/spec-template.md) and follow t
 | [GitHub PR transport](specs/internal/github/pr.md) | `internal/github/pr.go` |
 | [Dependency update target resolution](specs/internal/updatetarget/resolution.md) | `internal/updatetarget/resolve.go` |
 | [Version and build information](specs/internal/command/version.md) | `internal/command/version.go` |
-| [Dashboard summary command](specs/internal/command/summary.md) | `internal/command/run.go`, `internal/summary/review.go` |
+| [Dashboard summary command](specs/internal/command/summary.md) | `internal/command/summary.go`, `internal/summary/review.go`, `internal/adapters/githubsummary/job_summary.go` |
 | [Offline Actions Summary](specs/internal/summary/render.md) | `internal/summary/render.go` |
 
 ## Agent-assisted development

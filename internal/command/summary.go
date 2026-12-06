@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 
+	"github.com/gkzz/renodash/internal/adapters/githubsummary"
 	"github.com/gkzz/renodash/internal/summary"
 )
 
@@ -36,5 +37,5 @@ func executeSummary(args []string, stdin io.Reader, stdout io.Writer) error {
 	if err := summary.RenderReview(stdin, &report); err != nil {
 		return err
 	}
-	return summary.AppendJobSummary(os.Getenv("GITHUB_STEP_SUMMARY"), report.Bytes())
+	return githubsummary.AppendJobSummary(os.Getenv("GITHUB_STEP_SUMMARY"), report.Bytes())
 }
