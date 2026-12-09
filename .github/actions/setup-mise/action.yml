@@ -13,12 +13,12 @@ runs:
         echo "MISE_CONFIG_DIR=$GITHUB_WORKSPACE/.config/mise" >> "$GITHUB_ENV"
       env:
         # CI-only mise pin.
-        MISE_VERSION: "2026.11.9"
-        # mise v2026.11.9 mise-linux-x64
-        MISE_SHA256_LINUX_X64: "4478310819f34f03744ab17f6dfa01300f1efe45e81d91dd6ed8886e0c7ff7f4"
-        # mise v2026.11.9 mise-linux-arm64
-        MISE_SHA256_LINUX_ARM64: "75c52cea2d8ae0df5b7c25b8b6e25cb6f1e3d1b6918a1b49ff6356d7ee98ec6c"
-        # mise v2026.11.9 mise-macos-x64
-        MISE_SHA256_MACOS_X64: "91aeab7d88340965d7901d1c83c8a9645fcdd4498de3464d182820ac4cbb639e"
-        # mise v2026.11.9 mise-macos-arm64
-        MISE_SHA256_MACOS_ARM64: "597924f55841a6f0218aebda5227c781437450b8557e4f7676368e2e99b8b1b8"
+        MISE_VERSION: "2026.11.14"
+        # mise v2026.11.14 mise-linux-x64
+        MISE_SHA256_LINUX_X64: "fdf945a962cd4a3217f8f6bc8d6bbbbd1c600d0b252cbd05f87652887e020baa"
+        # mise v2026.11.14 mise-linux-arm64
+        MISE_SHA256_LINUX_ARM64: "073ce6409e68b875251c9bfc3d697568d8039f8008ee5c78a5fe08ca7e68ad51"
+        # mise v2026.11.14 mise-macos-x64
+        MISE_SHA256_MACOS_X64: "8b24529b393ef7737bfa397f7d48991fc2cb39ce0a901069b0743b9367ea5110"
+        # mise v2026.11.14 mise-macos-arm64
+        MISE_SHA256_MACOS_ARM64: "d7b5df5d8406d7db64fd02ff2ce85fb9e028c1555a2a887584c385970015939f"
