@@ -4,7 +4,7 @@
   // Inherit shared Renovate policies from gkzz/renovate-config.
   extends: [
     "github>gkzz/renovate-config",
-    "github>gkzz/renovate-config:actions-lock",
+    "github>gkzz/renovate-config:actions-lock.json5",
     "github>gkzz/renovate-config:node-preset.json5",
     "github>gkzz/renovate-config:go-preset.json5",
   ],
