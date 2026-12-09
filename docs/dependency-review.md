@@ -120,6 +120,7 @@ Assess old and proposed versions separately against authoritative affected range
 Distinguish vulnerabilities fixed by the update from those remaining in its proposed version.
 Future evidence collectors can reuse a lookup for the same ecosystem, package identity, and version within a source.
 Preserve the association between every observation and each target's source manifest.
+The internal [OSV adapter](specs/internal/adapters/osv/collection.md) applies this approach to declared Go module versions.
 Keep unresolved targets visible and leave identities with missing fields out of evidence requests.
 
 | Result | Meaning |

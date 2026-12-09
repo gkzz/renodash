@@ -46,6 +46,7 @@ Start with the [specification template](templates/spec-template.md) and follow t
 | [GitHub client](specs/internal/github/client.md) | `internal/github/issue.go`, `internal/github/client.go` |
 | [GitHub PR transport](specs/internal/github/pr.md) | `internal/github/pr.go` |
 | [Dependency update target resolution](specs/internal/updatetarget/resolution.md) | `internal/updatetarget/resolve.go` |
+| [OSV evidence collection](specs/internal/adapters/osv/collection.md) | `internal/adapters/osv/collect.go`, `internal/adapters/osv/client.go` |
 | [Version and build information](specs/internal/command/version.md) | `internal/command/version.go` |
 | [Dashboard summary command](specs/internal/command/summary.md) | `internal/command/summary.go`, `internal/summary/review.go`, `internal/adapters/githubsummary/job_summary.go` |
 | [Offline Actions Summary](specs/internal/summary/render.md) | `internal/summary/render.go` |
