@@ -8,10 +8,10 @@ dir = "{{ cwd }}"
 
 [tools]
 # 開発・CIで実際に使うGoのバージョン。go.modの最低要求バージョン以上にする。
-go = "1.27.4"
-golangci-lint = "2.14.0"
+go = "1.27.5"
+golangci-lint = "2.16.0"
 node = "24.22.3"
-pnpm = "12.20.0"
+pnpm = "12.29.0"
 
 # =====================
 # Development
